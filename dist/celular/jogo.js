@@ -27,33 +27,73 @@ function desenha() { if (comp) comp.render(); else render.render(cena, cam); }
 /* ================= efeitos ================= */
 const FX = (() => {
   const vivos = [], fila = [];
-  const texEstrela = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.translate(64, 64);
-    const est = (r1, r2, cor) => { g.fillStyle = cor; g.beginPath(); for (let i = 0; i < 20; i++) { const a = i * Math.PI / 10, r = i % 2 ? r2 : r1 * (i % 4 ? .72 : 1); g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.fill(); };
-    est(62, 24, '#120b18'); est(54, 21, '#fff'); return new THREE.CanvasTexture(c); })();
   const gPlano = new THREE.PlaneGeometry(1, 1), gAnel = new THREE.RingGeometry(.82, 1, 40), gCaixa = new THREE.BoxGeometry(1, 1, 1), gEsf = new THREE.SphereGeometry(1, 14, 10);
-  const gArco = (() => { const g = new THREE.RingGeometry(.55, 1, 28, 1, -1.25, 2.5), p = g.attributes.position; // afina nas pontas
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), r = Math.hypot(x, y), a = Math.atan2(y, x), k = Math.cos(a / 1.25 * Math.PI / 2); if (r < .8) { const n = 1 - .42 * Math.max(0, k); p.setXY(i, Math.cos(a) * n, Math.sin(a) * n); } } return g; })();
+  // um material só pros golpes: 0 rastro da lâmina, 1 estouro, 2 anel partido, 3 corte fino, 4 fumaça de desenho
+  const gRastro = new THREE.RingGeometry(.42, 1.02, 56, 1, -1.3, 2.6), reserva = [];
+  const fGolpe = `varying vec2 vP; uniform int uTipo; uniform float uK, uS, uDir, uL; uniform vec3 uCor, uCor2;
+    float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+    void main(){ float r = length(vP), a = atan(vP.y, vP.x), al = 0.; vec3 c = uCor, tinta = vec3(.012, .006, .02);
+      if (uTipo == 0) { float u = clamp((a / 1.3 + 1.) * .5, 0., 1.); if (uDir < 0.) u = 1. - u; float cab = min(1.02, uK * 2.6), rabo = max(0., uK * 1.75 - .75); if (u > cab || u < rabo) discard;
+        float q = (u - rabo) / max(.001, cab - rabo), w = uL * pow(q, .75) * smoothstep(1.02, .93, u) + .012, v = (r - (1. - w)) / w; if (v < 0. || v > 1.) discard;
+        float risco = nz(vec2(r * 34. + uS, a * 1.6 - uK * 5.)) * .65 + nz(vec2(r * 90., a * 2.5 + uS)) * .35; if (risco > v * .75 + .5 * q + .22 - uK * .35) discard;
+        c = v > .80 ? vec3(1.) : v > .42 ? uCor : mix(uCor2, tinta, step(v, .16)); al = 1.; }
+      else if (uTipo == 1) { float N = 11., f = a / 6.28318 * N + uS * 7., id = mod(floor(f), N), tri = 1. - abs(fract(f) * 2. - 1.), g = 1. - pow(1. - uK, 3.), comp = .34 + .66 * h1(vec2(id, uS)), R = (.16 + comp * .84 * pow(tri, 1.35)) * mix(.45, 1., g), oco = uK * uK * 1.2 * comp + smoothstep(.12, .5, uK) * .3;
+        if (r > R || r < oco) discard; float b = (R - r) / R; c = b < .10 ? tinta : b < .42 ? uCor : vec3(1.); al = 1.; }
+      else if (uTipo == 2) { float g = 1. - pow(1. - uK, 2.6), R = .22 + .7 * g + (nz(vec2(a * 3.5, uS * 4.)) - .5) * .16, w = .075 * (1. - uK) * (.35 + nz(vec2(a * 2.5 + 7., uS))) + .006, d = abs(r - R) / w; if (d > 1.) discard; if (nz(vec2(a * 3., uS * 9.)) < .36 + uK * .6) discard; c = d < .35 ? vec3(1.) : uCor; al = 1. - uK * uK; }
+      else if (uTipo == 3) { float e = 1. - abs(vP.x), w = .30 * pow(max(e, 0.), 1.3) * (1. - uK * uK) , d = abs(vP.y + .05 * sin(vP.x * 9. + uS)) / max(w, .0001); if (d > 1. || abs(vP.x) > min(1., uK * 9. + .2)) discard; c = d < .45 ? vec3(1.) : d < .82 ? uCor : tinta; al = 1.; }
+      else { float m = nz(vP * 2.6 + uS * 13.) * .6 + nz(vP * 6. - uS * 5.) * .4, b = 1. - r - m * .42; if (b < 0. || m < uK * 1.15 - .22) discard; c = b < .055 ? uCor2 * .55 : vP.y + m * .5 > .22 ? uCor : uCor2; al = .92; }
+      gl_FragColor = vec4(c, al);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`;
+  const novoGolpe = () => new THREE.Mesh(gPlano2, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTipo: { value: 0 }, uK: { value: 0 }, uS: { value: 0 }, uDir: { value: 1 }, uL: { value: .4 }, uCor: { value: new THREE.Color() }, uCor2: { value: new THREE.Color() } }, vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: fGolpe }));
+  const gPlano2 = new THREE.PlaneGeometry(2.04, 2.04);
+  { const m = novoGolpe(); m.scale.setScalar(1e-5); m.frustumCulled = false; cena.add(m); } // compila no menu, pra não engasgar no primeiro golpe
+  // tira da reserva uma peça de efeito. o: { cor, cor2, atras, L, dir }
+  const peca = (tipo, vida, o, passo) => { const m = reserva.pop() || novoGolpe(), u = m.material.uniforms; m.geometry = tipo ? gPlano2 : gRastro; m.rotation.set(0, 0, 0); m.rotation.order = 'XYZ'; m.scale.setScalar(1); m.renderOrder = o.atras ? 3 : 5; m.material.depthTest = !o.frente; m.userData.volta = 1;
+    u.uTipo.value = tipo; u.uK.value = 0; u.uS.value = Math.random() * 10; u.uDir.value = o.dir || 1; u.uL.value = o.L || .4; u.uCor.value.set(o.cor); u.uCor2.value.set(o.cor2 || o.cor); if (!o.cor2) u.uCor2.value.multiplyScalar(.45);
+    return poe(m, vida, (x, k, dt) => { u.uK.value = k; passo && passo(x, k, dt); }); };
+  const solta = m => { cena.remove(m); if (m.userData.volta) reserva.push(m); else if (m.material) m.material.dispose(); };
+  const vira = (m, rola) => { m.quaternion.copy(cam.quaternion); m.rotateZ(rola); }; // de frente pra câmera
   const mb = (cor, o = {}) => new THREE.MeshBasicMaterial({ color: cor, transparent: true, side: THREE.DoubleSide, depthWrite: false, ...o });
   const poe = (obj, vida, passo) => { cena.add(obj); vivos.push({ obj, vida, t: 0, passo }); return obj; };
   const F = {
     lista: vivos,
     atualizar(dt) {
       for (let i = fila.length - 1; i >= 0; i--) if ((fila[i].t -= dt) <= 0) { const f = fila[i].f; fila.splice(i, 1); f(); }
-      for (let i = vivos.length - 1; i >= 0; i--) { const e = vivos[i]; e.t += dt; if (e.t >= e.vida) { cena.remove(e.obj); if (e.obj.material && e.obj.material !== undefined) e.obj.material.dispose(); vivos.splice(i, 1); } else e.passo(e.obj, e.t / e.vida, dt); }
+      for (let i = vivos.length - 1; i >= 0; i--) { const e = vivos[i]; e.t += dt; if (e.t >= e.vida) { solta(e.obj); vivos.splice(i, 1); } else e.passo(e.obj, e.t / e.vida, dt); }
     },
-    limpar() { fila.length = 0; for (const e of vivos) { cena.remove(e.obj); e.obj.material && e.obj.material.dispose(); } vivos.length = 0; },
+    limpar() { fila.length = 0; for (const e of vivos) solta(e.obj); vivos.length = 0; },
     depois(t, f) { fila.push({ t, f }); },
-    impacto(p, cor, tam = 1) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texEstrela, color: 0xffffff, depthTest: false, transparent: true, rotation: Math.random() * 6 })); s.position.copy(p); s.renderOrder = 5;
-      poe(s, .16, (o, k) => { o.scale.setScalar(tam * (.65 + k * .95)); o.material.color.set(k > .35 ? cor : '#fff'); o.material.opacity = 1 - k * k; });
-      for (let i = 0; i < 7 * tam; i++) { const m = new THREE.Mesh(gCaixa, mb(i % 2 ? cor : '#fff1d6')), v = V3(Math.random() - .5, Math.random() * .8, Math.random() - .5).normalize().multiplyScalar(6 + Math.random() * 9 * tam);
-        m.position.copy(p); m.scale.set(.05, .05, .42); poe(m, .28 + Math.random() * .2, (o, k, dt) => { v.y -= 18 * dt; o.position.addScaledVector(v, dt); o.lookAt(o.position.x + v.x, o.position.y + v.y, o.position.z + v.z); o.scale.z = .42 * (1 - k); }); }
+    estouro(p, cor, tam, vida = .2) { const g = Math.random() * 6; const m = peca(1, vida, { cor, frente: 1 }, o => vira(o, g)); m.position.copy(p); m.scale.setScalar(tam); },
+    onda(p, cor, tam, vida = .3) { const g = (Math.random() - .5) * 1.4, m = peca(2, vida, { cor, frente: 1 }, o => vira(o, g)); m.position.copy(p); m.scale.set(tam, tam * .62, 1); },
+    corte(p, cor, tam, rola, vida = .2) { const m = peca(3, vida, { cor, frente: 1 }, o => vira(o, rola)); m.position.copy(p); m.scale.set(tam, tam * .34, 1); },
+    fumaca(p, cor, cor2, n, tam, dir, sobe = .8) { for (let i = 0; i < n; i++) { const v = V3(Math.random() - .5, Math.random() * .5, Math.random() - .5).multiplyScalar(4), g = Math.random() * 6, t0 = tam * (.6 + Math.random() * .6); if (dir) v.addScaledVector(dir, 2 + Math.random() * 3); const m = peca(4, .4 + Math.random() * .3, { cor, cor2, atras: 1 }, (o, k, dt) => { vira(o, g); v.multiplyScalar(Math.exp(-4 * dt)); o.position.addScaledVector(v, dt); o.position.y += sobe * dt; o.scale.setScalar(t0 * (.45 + .75 * Math.sqrt(k))); }); m.position.copy(p); } },
+    // faíscas que saem na direção da pancada, caem e quicam no chão
+    faiscas(p, dir, cor, n, forca = 1) { const chao = arena ? arena.alturaDo(p.x, p.z, p.y) + .04 : .04; for (let i = 0; i < n; i++) { const m = new THREE.Mesh(gCaixa, mb(i % 3 ? cor : '#fff6e0', { side: THREE.FrontSide })), v = V3(Math.random() - .5, Math.random() * .9 - .15, Math.random() - .5).multiplyScalar(9 * forca); if (dir) v.addScaledVector(dir, (5 + Math.random() * 11) * forca); const g = .025 + Math.random() * .035; m.position.copy(p);
+      poe(m, .3 + Math.random() * .35, (o, k, dt) => { v.y -= 24 * dt; v.multiplyScalar(Math.exp(-1.6 * dt)); o.position.addScaledVector(v, dt); if (o.position.y < chao) { o.position.y = chao; v.y = Math.abs(v.y) * .45; } o.lookAt(o.position.x + v.x, o.position.y + v.y, o.position.z + v.z); const e = g * (1 - k); o.scale.set(e, e, .06 + v.length() * .045 * (1 - k)); }); } },
+    impacto(p, cor, tam = 1) { F.estouro(p, cor, .75 * tam); F.onda(p, cor, .95 * tam, .28); F.faiscas(p, null, cor, Math.round(6 * tam), .7 + tam * .3); },
+    // golpe comum: o desenho muda com o tipo de golpe, com a força e com quem bateu
+    pancada(p, dir, { cor, forte: f, tipo, id, arco: a = 0, pes }) {
+      const rola = a === 1.5 ? 1.45 : a === -1.4 ? -1.2 : a === .2 ? .1 : a > 1 ? -.45 : .45, lado = rola + (Math.random() - .5) * .3;
+      if (tipo === 'defesa') { F.onda(p, cor, .9, .22); F.faiscas(p, V3(0, .4, 0).addScaledVector(dir, -.5), cor, 9, .8); return; }
+      if (tipo === 'corte') { F.corte(p, cor, f ? 2.2 : 1.5, lado, f ? .24 : .18); if (f) F.depois(.04, () => F.corte(p, cor, 1.6, lado + 1.1, .2)); F.estouro(p, cor, f ? .95 : .55, .16); }
+      else { F.estouro(p, cor, f ? 1.15 : .7, f ? .2 : .15); F.onda(p, cor, f ? 1.9 : 1.1, f ? .34 : .24); if (f) F.depois(.05, () => F.onda(p, '#fff1d6', 2.3, .28)); }
+      F.faiscas(p, dir, cor, f ? 20 : 9, f ? 1.35 : .9);
+      if (id === 'caco') F.faiscas(p, dir, '#ff7a10', f ? 8 : 3, .6);
+      else if (id === 'navalha') { for (let i = 0; i < (f ? 3 : 1); i++) F.depois(.03 * (i + 1), () => F.corte(mais(p, V3(Math.random() - .5, 0, Math.random() - .5), .8, (Math.random() - .5) * .8), '#ff6fa8', 1.1, lado + (Math.random() - .5) * 1.2, .18)); }
+      else if (id === 'marreta') F.fumaca(p, '#f4f0e6', '#b9b2c4', f ? 6 : 2, f ? .8 : .45, dir);
+      else if (id === 'trilho') { for (let i = 1; i < (f ? 4 : 2); i++) F.depois(i * .035, () => F.onda(mais(p, dir, i * .7), cor, 1.1 - i * .15, .22)); }
+      else if (id === 'calcario') { F.fumaca(p, '#d8ccb4', '#94867a', f ? 6 : 2, f ? .95 : .55, dir); F.destrocos({ x: p.x, y: p.y - 1.1, z: p.z }, [0x9a8c80, 0xcfc2a8, 0x6f655e], f ? 9 : 3); }
+      else if (id === 'enguia') for (let i = 0; i < (f ? 6 : 3); i++) { const g = Math.random() * 6.28, r = f ? 2 : 1.1; F.fio(p, p.clone().add(V3(Math.cos(g) * r, (Math.random() - .4) * r, Math.sin(g) * r)), i % 2 ? '#fff' : cor, .06, .2, .3); }
+      if (f && pes) { F.anel(pes, '#fff1d6', 3.2, .35); F.fumaca(pes, '#c9b2b0', '#7d6674', 5, .75, null, .3); }
     },
     anel(p, cor, raio, vida = .4, deitado = true) { const m = new THREE.Mesh(gAnel, mb(cor)); m.position.copy(p); if (deitado) m.rotation.x = -Math.PI / 2; poe(m, vida, (o, k) => { o.scale.setScalar(.3 + raio * (1 - (1 - k) ** 3)); o.material.opacity = 1 - k; if (!deitado) o.lookAt(cam.position); }); },
-    poeira(p, n = 5) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(gEsf, mb('#d8b8ac', { opacity: .55 })), a = Math.random() * 6.3; m.position.copy(p); poe(m, .4 + Math.random() * .2, (o, k, dt) => { o.position.x += Math.cos(a) * 3.4 * dt * (1 - k); o.position.z += Math.sin(a) * 3.4 * dt * (1 - k); o.position.y += .7 * dt; o.scale.setScalar(.1 + .24 * k); o.material.opacity = .5 * (1 - k); }); } },
-    arco(f, giro, cor, tam) { const g = new THREE.Mesh(gArco, mb(cor)); const dir = f.frente(); g.position.copy(f.pos).addScaledVector(dir, .35); g.position.y += 1.15;
-      g.rotation.order = 'YXZ'; g.rotation.y = f.yaw - Math.PI / 2; g.rotation.x = Math.abs(Math.sin(giro)) > .7 ? (Math.random() - .5) * .5 : -Math.PI / 2 + (giro ? .45 : -.45);
-      const g0 = giro > 1 ? .9 : -.9; poe(g, .17, (o, k) => { o.scale.setScalar(tam * (.85 + .25 * k)); o.rotation.z = (Math.abs(giro) > .7 || !giro ? g0 * (1 - 2 * k) : 0); o.material.opacity = .95 * (1 - k * k); }); },
+    poeira(p, n = 5) { F.fumaca(mais(p, V3(0, 0, 0), 0, .15), '#d8c0b8', '#8d7480', Math.ceil(n * .7), .42, null, .4); },
+    arco(f, giro, cor, tam) { const corte = f.d.somGolpe === 'corte', g0 = giro > 1 ? -1 : 1, g = peca(0, corte ? .27 : .2, { cor, L: corte ? .46 : .2, dir: g0 }, (o, k) => o.scale.setScalar(tam * (.9 + .16 * k))), dir = f.frente();
+      g.position.copy(f.pos).addScaledVector(dir, .35); g.position.y += 1.15; g.scale.setScalar(tam * .9);
+      g.rotation.order = 'YXZ'; g.rotation.y = f.yaw - Math.PI / 2; g.rotation.x = Math.abs(Math.sin(giro)) > .7 ? (Math.random() - .5) * .5 : -Math.PI / 2 + (giro ? .45 : -.45); },
     explosao(p, cor, tam) { for (const [c, s, v] of [['#fff', .6, .18], [cor, 1, .42], ['#f7e08a', .75, .3]]) { const m = new THREE.Mesh(gEsf, mb(c, { side: THREE.FrontSide })); m.position.copy(p); poe(m, v, (o, k) => { o.scale.setScalar(tam * s * (.35 + .85 * Math.sqrt(k))); o.material.opacity = .62 * (1 - k); }); } F.impacto(p, cor, 2.4); F.anel(p, '#fff1d6', tam * 2.1, .45); },
     destrocos(p, cores, n) { for (let i = 0; i < n; i++) { const m = new THREE.Mesh(gCaixa, new THREE.MeshLambertMaterial({ color: cores[i % cores.length] })); m.scale.set(.15 + Math.random() * .5, .1 + Math.random() * .15, .15 + Math.random() * .5); m.position.set(p.x + (Math.random() - .5) * 2, p.y + .4 + Math.random() * 1.8, p.z + (Math.random() - .5) * 2);
         const v = V3((Math.random() - .5) * 11, 4 + Math.random() * 7, (Math.random() - .5) * 11), r = Math.random() * 9; poe(m, 1 + Math.random() * .5, (o, k, dt) => { v.y -= 24 * dt; o.position.addScaledVector(v, dt); if (o.position.y < .1) { o.position.y = .1; v.set(v.x * .5, Math.abs(v.y) * .35, v.z * .5); } o.rotation.x += r * dt; o.rotation.z += r * dt; if (k > .8) o.scale.multiplyScalar(.9); }); } },
@@ -91,7 +131,7 @@ class Lutador {
   mostrar(v) { this.ativo = v; this.raiz.visible = this.sombra.visible = v; }
   recomecar(x, z, yaw) {
     this.pos.set(x, 0, z); this.vel.set(0, 0, 0); this.yaw = yaw;
-    Object.assign(this, { vida: VIDA, vidaLenta: VIDA, mana: 20, armadura: 0, mult: 1, guarda: 100, est: 'livre', t: 0, chao: true, pulos: 0, inv: 0, esperaDash: 0, dashAr: 0, golpe: null, idx: 0, fila: false, acertou: false, stun: 0, combo: 0, comboT: 0, danoCombo: 0, juggle: 0, flash: 0, tGuarda: 0, dirDash: V3(), marcado: 0, fila_t: 0, visivel: true, pousou: 0 });
+    Object.assign(this, { vida: VIDA, vidaLenta: VIDA, mana: 20, armadura: 0, mult: 1, guarda: 100, est: 'livre', t: 0, chao: true, pulos: 0, inv: 0, esperaDash: 0, dashAr: 0, golpe: null, idx: 0, fila: false, acertou: false, stun: 0, combo: 0, comboT: 0, danoCombo: 0, juggle: 0, flash: 0, tGuarda: 0, dirDash: V3(), marcado: 0, fila_t: 0, visivel: true, pousou: 0, baque: 0, tAr: 0, dorF: 0, treme: 0, molas: null, reac: null, reacT: 9, golpesAr: 0 });
   }
   frente() { return V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   ir(e) { this.est = e; this.t = 0; }
@@ -100,7 +140,7 @@ class Lutador {
   indefeso() { return ['dor', 'voa', 'tonto'].includes(this.est); }
 
   atualizar(dt, c, o) {
-    this.t += dt; this.inv = Math.max(0, this.inv - dt); this.esperaDash -= dt; this.flash = Math.max(0, this.flash - dt * 7); this.fila_t -= dt; this.pousou -= dt;
+    this.t += dt; this.inv = Math.max(0, this.inv - dt); this.esperaDash -= dt; this.flash = Math.max(0, this.flash - dt * 7); this.fila_t -= dt; this.pousou -= dt; this.tAr = this.chao ? 0 : this.tAr + dt;
     if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = this.danoCombo = 0;
     this.mana = Math.min(100, this.mana + (RITMO.on && this === eu ? 0 : dt * 1.6)); this.armadura -= dt;
     if (this.est !== 'guarda') this.guarda = Math.min(100, this.guarda + dt * 16);
@@ -109,7 +149,7 @@ class Lutador {
 
     // Estática: some no meio do combo do rival e reaparece nas costas dele
     if (c.dash && this.indefeso() && this.mana >= 35 && !this.marcado && this.t > .04) {
-      this.mana -= 35; FX.glitch(this.pos); Som.sfx('estatica');
+      this.mana -= 35; FX.glitch(this.pos); Som.sfx('sumir');
       const f = o.frente(); this.pos.copy(o.pos).addScaledVector(f, -1.7); this.pos.y = Math.max(o.pos.y, arena.alturaDo(this.pos.x, this.pos.z, o.pos.y + .5)); arena.colidir(this.pos, this.raio);
       this.vel.set(0, 0, 0); this.encarar(o); this.inv = .45; this.juggle = 0; o.combo = o.comboT = o.danoCombo = 0; FX.glitch(this.pos); aviso(this, 'ESTÁTICA'); this.ir('livre');
     }
@@ -117,9 +157,9 @@ class Lutador {
     const mov = V3(c.mx, 0, c.mz), forca = Math.min(1, mov.length()); if (forca > .01) mov.normalize();
     switch (this.est) {
       case 'livre': {
-        const acel = this.chao ? 13 : 4.5;
+        const pesado = this.d.peso ** 1.3, acel = this.chao ? (this.pousou > 0 ? 8 : 13) / pesado : 4.5; // quem pesa mais demora pra arrancar, frear e virar
         this.vel.x = suave(this.vel.x, mov.x * forca * this.d.vel, acel, dt); this.vel.z = suave(this.vel.z, mov.z * forca * this.d.vel, acel, dt);
-        if (forca > .15) this.yaw += difAng(this.yaw, Math.atan2(mov.x, mov.z)) * Math.min(1, dt * 14); else if (this.chao) this.encarar(o, Math.min(1, dt * 8));
+        if (forca > .15) this.yaw += difAng(this.yaw, Math.atan2(mov.x, mov.z)) * Math.min(1, dt * 14 / pesado); else if (this.chao) this.encarar(o, Math.min(1, dt * 8));
         this.acoes(c, o, mov, forca);
         if (this.est === 'livre' && c.guarda && this.chao) { this.ir('guarda'); this.encarar(o); }
         break; }
@@ -155,8 +195,9 @@ class Lutador {
     if (this.chao && !['especial', 'chao', 'fora', 'vence'].includes(this.est)) for (const j of arena.jatos) if (j.on && Math.hypot(j.x - this.pos.x, j.z - this.pos.z) < j.r) { this.vel.y = 17; this.chao = false; this.pulos = 1; this.pos.y += .1; Som.sfx('vapor'); FX.poeira(this.pos, 8); if (this.est !== 'voa' && this.est !== 'dor') this.ir('livre'); break; }
     if (this.pos.y <= h && this.vel.y <= 0) {
       const v = -this.vel.y; this.pos.y = h; this.vel.y = 0;
-      if (!this.chao) { this.chao = true; this.pulos = this.dashAr = 0; this.pousou = .1; if (v > 5) FX.poeira(this.pos, 4);
-        if (this.est === 'voa') { this.ir('chao'); this.inv = 1; Som.sfx('soco'); if (v > 14) { tremer(.35); FX.anel(this.pos.clone().setY(h + .05), '#fff1d6', 2.4); } }
+      if (!this.chao) { this.chao = true; this.pulos = this.dashAr = this.golpesAr = 0; this.baque = lim((v - 4) / 13 * Math.sqrt(this.d.peso), 0, 1); this.pousou = .1 + .16 * this.baque; if (v > 5) FX.poeira(this.pos, 4 + Math.round(5 * this.baque));
+        if (this.est === 'livre') { this.vel.x *= 1 - .4 * this.baque; this.vel.z *= 1 - .4 * this.baque; this.sacode(5 * this.baque, 0); if (this.d.peso > 1.3) { Som.sfx('pisada'); tremer(.45 * this.baque); FX.anel(this.pos.clone().setY(h + .05), '#d8b8ac', 1.8, .3); } }
+        if (this.est === 'voa') { this.ir('chao'); this.inv = 1; Som.sfx('queda'); if (v > 14) { tremer(.35); FX.anel(this.pos.clone().setY(h + .05), '#fff1d6', 2.4); } }
         if (this.est === 'golpe' && this.golpe.aereo) { if (this.golpe.queda) { tremer(.4); FX.anel(this.pos.clone().setY(h + .05), this.d.cor, 3); } if (this.acertou || this.t < this.golpe.hit) this.ir('livre'); } }
     } else if (this.pos.y > h + .06) this.chao = false;
   }
@@ -170,7 +211,7 @@ class Lutador {
   }
   iniciarSkill(n, o, mult = this.mult) {
     const s = this.d.skills[n]; if (this.mana < s.custo) { if (this === eu) { Som.sfx('vazio'); aviso(this, 'SEM MANA'); } return false; }
-    this.mana -= s.custo; this.sk = n; this.fez = 0; this.vezes = 0; this.forcaSk = mult; this.encarar(o); this.ir('skill'); if (this === eu) Som.skill(this.id, n); else Som.sfx(this.d.somGolpe); FX.anel(this.pos.clone().setY(this.pos.y + .06), this.d.cor, 2.2, .3); return true;
+    this.mana -= s.custo; this.sk = n; this.fez = 0; this.vezes = 0; this.forcaSk = mult; this.encarar(o); this.ir('skill'); Som.sfx('tecnica', s.tipo); FX.anel(this.pos.clone().setY(this.pos.y + .06), this.d.cor, 2.2, .3); return true;
   }
   usarSkill(dt, o) {
     const m = this.forcaSk, f = this.frente(), tipo = this.d.skills[this.sk].tipo, cor = this.d.cor, perto = r => this.distH(o) < r + o.raio - .5 && Math.abs(o.pos.y - this.pos.y) < 2.2;
@@ -182,10 +223,10 @@ class Lutador {
     this.vel.x = suave(this.vel.x, 0, 12, dt); this.vel.z = suave(this.vel.z, 0, 12, dt); if (['onda', 'tiro', 'faisca', 'gancho'].includes(tipo)) this.gravidade = 6;
     const quando = QUANDO[tipo];
     if (!this.fez && this.t > quando) { this.fez = 1; const p = this.pos.clone(); p.y += 1.1;
-      if (tipo === 'onda' || tipo === 'tiro' || tipo === 'rocha') { TIROS[tipo](this, m); if (tipo === 'onda') FX.arco(this, 0, this.d.corGolpe, 2.6); else { FX.impacto(p.addScaledVector(f, 1.2), cor, 1); tremer(.35); Som.sfx('pesado'); } }
-      else if (tipo === 'fenda') { TIROS.fenda(this, m); FX.rachadura(this.pos.clone().addScaledVector(f, .8)); tremer(.5); Som.sfx('pesado'); }
+      if (tipo === 'onda' || tipo === 'tiro' || tipo === 'rocha') { TIROS[tipo](this, m); if (tipo === 'onda') { FX.arco(this, 0, this.d.corGolpe, 2.6); Som.sfx('onda'); } else { FX.impacto(p.addScaledVector(f, 1.2), cor, 1); tremer(.35); Som.sfx(tipo); } }
+      else if (tipo === 'fenda') { TIROS.fenda(this, m); FX.rachadura(this.pos.clone().addScaledVector(f, .8)); tremer(.5); Som.sfx('terremoto'); }
       else if (tipo === 'caldeira') { this.armadura = 4; FX.explosao(p, '#e8f4f0', 2); for (let i = 0; i < 4; i++) FX.poeira(p, 6); FX.anel(this.pos.clone().setY(this.pos.y + .07), cor, 5, .4); tremer(.5); Som.sfx('vapor'); if (perto(4.6)) acertar(this, o, { dano: 78 * m, emp: 11, sobe: 8, gd: 70, skill: 1, forte: 1 }); }
-      else if (tipo === 'gancho') { const d = this.distH(o), ok = d < 15 && Math.abs(o.pos.y - this.pos.y) < 5, q = ok ? o.pos.clone().setY(o.pos.y + 1) : p.clone().addScaledVector(f, 13); FX.fio(p, q, '#d8dde0', .09, .3, .05); Som.sfx('bloqueio');
+      else if (tipo === 'gancho') { const d = this.distH(o), ok = d < 15 && Math.abs(o.pos.y - this.pos.y) < 5, q = ok ? o.pos.clone().setY(o.pos.y + 1) : p.clone().addScaledVector(f, 13); FX.fio(p, q, '#d8dde0', .09, .3, .05); Som.sfx('gancho');
         if (ok && acertar(this, o, { dano: 46 * m, emp: 0, gd: 30, skill: 1, longe: 1 }) === 'pegou') { const k = Math.max(0, d - 1.6) / .32; o.vel.set(-f.x * k, (this.pos.y - o.pos.y) / .32 + 4, -f.z * k); o.chao = false; o.ir('voa'); o.puxado = .32; } }
       else if (tipo === 'faisca') { FX.glitch(this.pos); const de = p.clone(); if (this.distH(o) < 16) { const t = o.frente(); this.pos.copy(o.pos).addScaledVector(t, -1.6); this.pos.y = Math.max(o.pos.y, arena.alturaDo(this.pos.x, this.pos.z, o.pos.y + .5)); arena.colidir(this.pos, this.raio); this.encarar(o); } FX.fio(de, this.pos.clone().setY(this.pos.y + 1.1), cor, .12, .3, .5); FX.glitch(this.pos); Som.sfx('estatica'); if (perto(2.8)) acertar(this, o, { dano: 64 * m, emp: 5, gd: 26, skill: 1, forte: 1, choque: 1 }); }
       else if (tipo === 'descarga') { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; FX.fio(p, this.pos.clone().add(V3(Math.cos(a) * 5, .1 + Math.random() * 1.6, Math.sin(a) * 5)), cor, .11, .34, .6); } FX.anel(this.pos.clone().setY(this.pos.y + .07), cor, 5.4, .4); tremer(.45); Som.sfx('estatica'); Som.sfx('explosao'); if (perto(5)) acertar(this, o, { dano: 72 * m, emp: 4, gd: 45, skill: 1, forte: 1, choque: 1 }); quebra(4); } }
@@ -207,7 +248,7 @@ class Lutador {
     congela = Math.max(congela, Math.min((g ? .14 : .06) * F, RITMO.proxima() * .35)); vibra(g ? 55 : 20);
     if (g && r.perf && tempo - RITMO.ultClarao > .7) { RITMO.ultClarao = tempo; const e = $('#clarao'); e.classList.remove('ver'); void e.offsetWidth; e.classList.add('ver'); }
   }
-  pular() { this.vel.y = this.d.pulo; this.chao = false; this.pulos++; Som.sfx('pulo'); if (this.pulos === 2) FX.anel(this.pos.clone(), '#fff1d6', 1.2, .25); else FX.poeira(this.pos, 3); }
+  pular() { this.vel.y = this.d.pulo; this.chao = false; this.tAr = this.golpesAr = 0; this.pulos++; Som.sfx('pulo'); if (this.pulos === 2) FX.anel(this.pos.clone(), '#fff1d6', 1.2, .25); else FX.poeira(this.pos, 3); }
   dash(mov, forca, o) {
     if (this.esperaDash > 0 || (!this.chao && this.dashAr >= 2)) return;
     if (!this.chao) this.dashAr++;
@@ -218,6 +259,7 @@ class Lutador {
   }
   iniciarGolpe(i, o) {
     const ar = !this.chao, lista = ar ? this.d.aereo : this.d.combo; if (i >= lista.length) return;
+    if (ar && this.golpesAr++ >= lista.length) return; // uma sequência por pulo: sem isso, cada golpe segura o corpo no ar e ele nunca cai
     this.golpe = { ...lista[i], aereo: ar }; this.idx = i; this.acertou = false; this.soltou = false; this.ir('golpe');
     const d = this.distH(o); if (d < 6) { this.encarar(o); this.avanco = lim((d - 1.3) / this.golpe.hit * .8, 0, ar ? 11 : 13); } else this.avanco = 4;
     if (ar) { this.vel.y = this.golpe.sobe < 0 ? 3.5 : 2; }
@@ -290,49 +332,83 @@ class Lutador {
       if (t > 1) this.ir('livre');
     }
   }
-  posar(dt, tempo) {
+  // o corpo dobra pro lado de onde veio o golpe: [frente, torce, tomba, cabeça frente, cabeça torce]
+  reagir(g, forte) {
+    const a = g.arco, k = (forte ? .75 : .42) / Math.sqrt(this.d.peso), L = Math.random() < .5 ? -1 : 1;
+    const r = a === undefined || a === .2 ? [1.1, .15 * L, 0, .5, 0] // reto na barriga: fecha pra frente
+      : a === 1.5 ? [.9, .25 * L, .3 * L, 1, 0] // de cima: afunda
+      : a === -1.4 ? [-.9, .2 * L, 0, -1, .2 * L] // de baixo: queixo pra cima
+      : a > 1 ? [-.25, 1, .35, -.2, 1.1] : [-.25, -1, -.35, -.2, -1.1]; // de lado: o rosto vira
+    this.reac = r.map(v => v * k); this.reacT = 0; this.reacD = forte ? .55 : .36;
+  }
+  // solta energia no tronco: frente (+) ou trás (-), e torção. Fica guardada durante a pausa e aparece depois dela
+  sacode(frente, torce) { const m = this.molas; if (m) { m.v[2] += frente; m.v[3] += torce; m.v[5] += frente * 1.3; m.v[6] += torce; } }
+  // o corpo sente a própria velocidade: inclina pra arrancar, senta pra frear, deita na curva. Tronco e braços chegam depois, passam do ponto e assentam
+  balancar(dt, parado) {
+    const m = this.molas || (this.molas = { x: new Float32Array(8), v: new Float32Array(8), vx: this.vel.x, vz: this.vel.z, yaw: this.yaw }), solto = ['livre', 'guarda', 'dash', 'dor', 'tonto'].includes(this.est);
+    this.ar = (this.ar || 0) + (parado ? 0 : dt) * (2.6 / Math.sqrt(this.d.peso)); const calmo = this.chao && (this.est === 'guarda' || this.est === 'livre' && Math.hypot(this.vel.x, this.vel.z) < .8) ? 1 : 0; this.quieto = suave(this.quieto || 0, calmo, 6, dt); // respira e troca o peso de lado quando está parado
+    if (parado || dt <= 0) return m.x;
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), ax = (this.vel.x - m.vx) / dt, az = (this.vel.z - m.vz) / dt, gira = lim(difAng(m.yaw, this.yaw) / dt, -9, 9), v = Math.hypot(this.vel.x, this.vel.z); m.vx = this.vel.x; m.vz = this.vel.z; m.yaw = this.yaw;
+    const k = solto && this.chao ? 1 : 0, frente = lim(ax * s + az * c, -60, 60) * k, lado = lim(ax * c - az * s, -60, 60) * k, curva = gira * Math.min(1, v / 8) * k, g = this.est === 'golpe' ? this.golpe : null;
+    const bate = g ? (this.t < g.hit * .55 ? -.14 : g.forte ? .26 : .16) : 0; // recolhe antes, joga o tronco na hora
+    // 0 e 1: corpo todo (frente, lado). 2 a 4: tronco (frente, torção, lado). 5 a 7: braços
+    const alvo = [frente * .0065, -lado * .005 - curva * .035, bate - frente * .003, -gira * .035 * k, lado * .003, -frente * .009 - lim(this.vel.y, -14, 14) * (this.chao ? 0 : .022), -gira * .06 * k, lado * .006];
+    { const q = this.quieto, r = Math.sin(this.ar), l = Math.sin(this.ar * .43 + 1); alvo[2] += q * .045 * r; alvo[3] += q * .06 * l; alvo[4] += q * .03 * l; alvo[5] += q * .06 * Math.sin(this.ar - .7); alvo[6] += q * .04 * l; }
+    const n = Math.max(1, Math.ceil(dt * 120)), h = dt / n, P = this.d.peso;
+    for (let r = 0; r < n; r++) for (let i = 0; i < 8; i++) { const f = (i < 2 ? 150 : i < 5 ? 210 : 120) / P * (g && i > 1 ? 1.8 : 1), am = 2 * Math.sqrt(f) * (i < 2 ? .6 : i < 5 ? .42 : .34); m.v[i] += ((alvo[i] - m.x[i]) * f - m.v[i] * am) * h; m.x[i] = lim(m.x[i] + m.v[i] * h, -.6, .6); }
+    return m.x;
+  }
+  posar(dt, tempo, parado) {
+    if (parado) this.flash = Math.max(0, this.flash - dt * 9); this.reacT += dt;
     if (!this.ativo) return;
     const C = this.d.clipes, vh = Math.hypot(this.vel.x, this.vel.z), T = this.t; let n, t, taxa = 14, giro = 0, incl = 0, aj = null;
-    const vai = (c, k) => { n = c[0]; t = c[1] + ((c[2] ?? c[1]) - c[1]) * lim(k, 0, 1); }, volta = (c, v = 1) => { const L = c[2] - c[1], x = (tempo * v) % (L * 2); n = c[0]; t = c[1] + (x > L ? 2 * L - x : x); };
-    const bate = (c, h, d) => { n = c[0]; t = T < h ? c[1] + (c[2] - c[1]) * (T / h) : c[2] + (c[3] - c[2]) * lim((T - h) / (d - h), 0, 1); taxa = 42; };
+    const vai = (c, k) => { n = c[0]; t = c[1] + ((c[2] ?? c[1]) - c[1]) * lim(k, 0, 1); }, volta = (c, v = 1) => { const L = c[2] - c[1]; if (L < .02) { n = c[0]; t = c[1]; return; } const x = (tempo * v) % (L * 2); n = c[0]; t = c[1] + (x > L ? 2 * L - x : x); };
+    const bate = (c, h, d, forte) => { // acelera até o impacto, segura a pose e só então recolhe; a duração do golpe não muda
+      const seg = Math.min((d - h) * .45, forte ? .18 : .09); n = c[0];
+      if (T < h) { t = c[1] + (c[2] - c[1]) * (T / h) ** 1.5; taxa = 46; } else if (T < h + seg) { t = c[2]; taxa = 70; }
+      else { const k = lim((T - h - seg) / (d - h - seg), 0, 1); t = c[2] + (c[3] - c[2]) * k * k * (3 - 2 * k); taxa = 30; } };
     const ar = { y: 1 };
     switch (this.est) {
       case 'guarda': vai(C.guarda, 0); taxa = 26; break;
       case 'dash': { const c = C.dash; n = c[0]; t = c[1] + (T * 1.5) % (c[2] - c[1]); taxa = 30; incl = .35; break; }
-      case 'golpe': bate(this.golpe.clipe, this.golpe.hit, this.golpe.dur); if (this.golpe.aereo) aj = ar; if (T > this.golpe.dur * .86 && this.chao) { volta(C.parado); taxa = 12; } break;
+      case 'golpe': bate(this.golpe.clipe, this.golpe.hit, this.golpe.dur, this.golpe.forte); if (this.golpe.aereo) aj = ar; if (T > this.golpe.dur * .86 && this.chao) { volta(C.parado); taxa = 12; } break;
       case 'especial': if (T < .95) { vai(C.carga, T / .8); taxa = 12; } else if (this.fez >= 2 || T > 1.4) { vai(C.esp2, (T - .95 - (this.golpeEm || 0)) / .4); taxa = 34; } else { vai(C.esp, (T - .95) / .3); taxa = 34; if (this.d.tipoEsp === 'atropelo') { n = C.esp[0]; t = (T * 1.3) % .5; incl = .4; } } if (this.d.tipoEsp === 'danca' && this.fez === 2) { const l = this.d.combo[this.vezes % 3].clipe; n = l[0]; t = l[2] + (T - .95 - this.golpeEm) * 1.5; taxa = 60; } aj = this.chao ? null : ar; break;
       case 'skill': { const tipo = this.d.skills[this.sk].tipo; if (tipo === 'ciclone') { vai(C.s1, T / .85); taxa = 24; giro = T * 22; aj = ar; } else { bate(this.sk ? C.s1 : C.s0, QUANDO[tipo], QUANDO[tipo] + .34); if (!this.chao) aj = ar; } break; }
-      case 'dor': vai(C.dor, T / .4); taxa = 36; break;
+      case 'dor': { const k = lim(T / .4, 0, 1); vai(C.dor, 1 - (1 - k) ** 2); taxa = 44; incl = -this.dorF * (1 - lim(T / .28, 0, 1)); break; } // o tronco vai pra trás e volta
       case 'tonto': volta(C.tonto, .9); break;
       case 'voa': vai(C.voa, T / .6); taxa = 18; aj = { y: .8 }; break;
       case 'chao': case 'fora': if (this.chao) vai(C.chao, .6 + T); else { vai(C.voa, 1); aj = { y: .8 }; } taxa = 16; break;
       case 'vence': { const c = C.vence, L = c[2] - c[1]; vai(c, T > L * .9 ? .9 + Math.sin(tempo * 3) * .04 : T / L); taxa = 9; break; }
       default:
-        if (!this.chao) { vai(this.vel.y > 0 ? C.sobe : C.cai, T); aj = ar; }
-        else if (vh > .8) { this.fase += dt * lim(vh / this.d.vel, .35, 1.2) * this.d.passo; n = this.id + '_corre'; t = this.fase % .66; taxa = 22; incl = .2 * lim(vh / this.d.vel, 0, 1); }
+        if (!this.chao) { if (this.vel.y > 0) vai(C.sobe, this.tAr / .4); else vai(C.cai, -this.vel.y / 13); aj = ar; }
+        else if (this.pousou > .06 && this.baque > .25) { vai(C.pouso, 0); taxa = 34; }
+        else if (vh > .8) { this.fase += (parado ? 0 : dt) * lim(vh / this.d.vel, .35, 1.2) * this.d.passo; n = this.id + '_corre'; t = this.fase % .66; taxa = 22; incl = .2 * lim(vh / this.d.vel, 0, 1); }
         else { volta(C.parado, .7); taxa = 10; aj = { Head: _nod.setFromAxisAngle(_ex, Som.batida * .16) }; }
     }
-    this.incl = suave(this.incl, incl, 12, dt); this.M.posar(n, t, taxa, dt, aj);
-    this.raiz.position.copy(this.pos); this.raiz.rotation.set(this.incl, this.yaw + giro, 0); if (this.pousou > 0 && this.est === 'livre') this.raiz.scale.y = suave(this.raiz.scale.y, .93, 30, dt); else this.raiz.scale.y = suave(this.raiz.scale.y, 1, 14, dt);
+    this.incl = suave(this.incl, incl, this.est === 'dor' ? 40 : 12, dt); this.M.posar(n, t, taxa, dt, aj);
+    const mo = this.balancar(dt, parado), deita = ['voa', 'chao', 'fora', 'vence', 'especial'].includes(this.est) ? 0 : 1, braco = this.est === 'golpe' ? .35 : 1; { const T = this.reacT, D = this.reacD || 1, k = this.reac && T < D ? Math.min(1, T / .045) * (1 - lim((T - D * .35) / (D * .65), 0, 1) ** 2) : 0, on = k > 0 && (deita || this.est === 'voa');
+      if (deita || on) this.M.dobrar(deita ? mo : ZERO8, braco, on ? this.reac : null, k); }
+    this.raiz.position.copy(this.pos); this.raiz.rotation.set(this.incl + mo[0] * deita, this.yaw + giro, mo[1] * deita); if (this.pousou > 0 && this.est === 'livre') this.raiz.scale.y = suave(this.raiz.scale.y, 1 - .04 - .06 * this.baque, 30, dt); else this.raiz.scale.y = suave(this.raiz.scale.y, 1, 14, dt);
     if (this.marcado > 0) this.raiz.position.x += (Math.random() - .5) * .12;
-    const u = this.M.mat.userData.u, carga = this.est === 'especial' && T < .95; u.flash.value = Math.max(this.flash * .85, carga ? .035 + Math.sin(tempo * 40) * .02 : 0, this.armadura > 0 ? .07 + .05 * Math.sin(tempo * 14) : 0, RITMO.on && this === eu ? Som.batida * .16 : 0); u.corFlash.value.set(this.flash > .05 ? '#fff1dc' : this.d.cor);
+    if (congela > 0 && this.treme > 0) { const q = this.treme * Math.sin(tempo * 95) * Math.min(1, congela / .06); this.raiz.position.x += Math.cos(this.yaw) * q; this.raiz.position.z -= Math.sin(this.yaw) * q; } // a vítima treme enquanto o tempo para
+    const u = this.M.mat.userData.u, carga = this.est === 'especial' && T < .95; u.flash.value = Math.max(this.flash * .5, carga ? .035 + Math.sin(tempo * 40) * .02 : 0, this.armadura > 0 ? .07 + .05 * Math.sin(tempo * 14) : 0, RITMO.on && this === eu ? Som.batida * .16 : 0); u.corFlash.value.set(this.flash > .05 ? '#fff1dc' : this.d.cor);
     u.forca.value = (this.d.forcaBrilho || 1.6) * (carga ? 2.4 : 1); if (this.M.matArma) this.M.matArma.userData.u.forca.value = 2 + (['golpe', 'skill', 'especial'].includes(this.est) ? 1.6 : 0);
     this.raiz.visible = !(this.inv > 0 && this.est === 'livre' && modo === 'luta' && Math.floor(tempo * 24) % 2);
     const h = arena ? arena.alturaDo(this.pos.x, this.pos.z, this.pos.y + .1) : 0; this.sombra.position.set(this.pos.x, h + .03, this.pos.z); this.sombra.scale.setScalar(lim(1.15 - (this.pos.y - h) * .12, .45, 1.15) * this.raio * 1.8);
     if (this.est === 'dash' && this.rastro) { const a = this.rastro.clone(), b = this.pos.clone(); a.y += 1; b.y += 1; FX.risco(a, b, this.d.cor, .8, .22); this.rastro.copy(this.pos); }
   }
 }
-const _nod = new THREE.Quaternion(), _ex = V3(1, 0, 0);
+const ZERO8 = new Float32Array(8), _nod = new THREE.Quaternion(), _ex = V3(1, 0, 0);
 
 function acertar(a, d, g) {
   if (!g.certo && (d.inv > 0 || ['chao', 'fora', 'vence'].includes(d.est) || d.est === 'especial')) return false;
   if (d.marcado > 0 && !g.especial) return false;
-  const p = d.pos.clone().lerp(a.pos, .3); p.y = d.pos.y + 1.15; const dir = d.pos.clone().sub(a.pos); dir.y = 0; if (dir.lengthSq() < .01) dir.copy(a.frente()); dir.normalize();
+  a.treme = d.treme = 0; const p = d.pos.clone().lerp(a.pos, .3); p.y = d.pos.y + 1.15; const dir = d.pos.clone().sub(a.pos); dir.y = 0; if (dir.lengthSq() < .01) dir.copy(a.frente()); dir.normalize();
   const olha = d.frente().dot(dir) < .3;
   if (d.est === 'guarda' && olha && !g.certo) {
     if (d.t < .16 && !g.especial) { // aparo no tempo certo
       if (!g.longe) { a.stun = .75; a.ir('tonto'); a.vel.copy(dir).multiplyScalar(-6); } d.mana = Math.min(100, d.mana + (d === eu && RITMO.on ? 0 : 15)); FX.impacto(p, '#2fd0b8', 1.6); FX.anel(p, '#2fd0b8', 2, .3, false); Som.sfx('aparo'); aviso(d, 'APAROU!'); congela = .13; return 'aparo'; }
-    d.guarda -= g.gd; d.vida = Math.max(1, d.vida - g.dano * .12); d.vel.copy(dir).multiplyScalar(4 + g.emp * .4); FX.impacto(p, '#9fd8ff', .7); Som.sfx('bloqueio'); congela = .04;
+    d.guarda -= g.gd; d.vida = Math.max(1, d.vida - g.dano * .12); d.vel.copy(dir).multiplyScalar(4 + g.emp * .4); FX.pancada(p, dir, { cor: '#9fd8ff', forte: false, tipo: 'defesa' }); Som.sfx('bloqueio'); congela = .05; d.sacode(-6, 0); d.reac = [-.16, 0, 0, .1, 0]; d.reacT = 0; d.reacD = .25;
     if (d.guarda <= 0) { d.guarda = 60; d.stun = 1.35; d.ir('tonto'); Som.sfx('quebraGuarda'); aviso(d, 'DEFESA QUEBRADA'); tremer(.5); FX.anel(p, '#ff5a36', 2.6, .35, false); congela = .12; }
     return 'bloqueio';
   }
@@ -341,7 +417,9 @@ function acertar(a, d, g) {
   if (!g.especial) a.mana = Math.min(100, a.mana + (g.skill || (a === eu && RITMO.on) ? 0 : g.dano * .14)); d.mana = Math.min(100, d.mana + (d === eu && RITMO.on ? 0 : dano * .07));
   if (g.choque) { const c = d.pos.clone(); for (let i = 0; i < 4; i++) FX.fio(c.clone().setY(c.y + .2), c.clone().add(V3((Math.random() - .5) * 2, 2, (Math.random() - .5) * 2)), '#5ff0ff', .07, .3, .4); }
   d.flash = 1; d.encarar(a); d.juggle++;
-  const f = !!g.forte; FX.impacto(p, a.d.cor, f ? 1.7 : 1); Som.sfx(f ? 'pesado' : 'acerto'); congela = Math.max(congela, f ? .11 : .055); tremer(f ? .5 : .18); vibra(f ? 40 : 15);
+  const f = !!g.forte; if (g.ritmo) FX.estouro(p, a.d.cor, .7); else FX.pancada(p, dir, { cor: a.d.corGolpe, forte: f, tipo: a.d.somGolpe, id: a.id, arco: g.arco, pes: d.chao ? d.pos.clone().setY(d.pos.y + .06) : null }); Som.sfx(f ? 'pesado' : 'acerto', a.d.somGolpe); vibra(f ? 40 : 15); d.treme = f ? .14 : .07; d.dorF = f ? .55 : .28; d.reagir(g, f); d.sacode(-(f ? 9 : 5), RITMO.lado * (f ? 9 : 5)); a.sacode(f ? 4 : 2, 0);
+  if (g.ritmo) { congela = Math.max(congela, f ? .11 : .055); tremer(f ? .5 : .18); } // no Modo Ritmo quem cuida da câmera é impactoRitmo
+  else { congela = Math.max(congela, f ? .2 : g.skill ? .06 : .09); tremer(f ? .62 : .34); pancada(dir, f); }
   const dr = d.d.peso;
   if (g.sobe || !d.chao || d.juggle > 9 || d.vida <= 0) {
     const fim = d.juggle > 8; d.vel.copy(dir).multiplyScalar((fim ? 12 : g.emp) / dr); d.vel.y = fim ? 5 : (g.sobe || 4) / (g.sobe > 0 ? Math.sqrt(dr) : 1); if (d.vel.y > 0) { d.chao = false; d.pos.y += .08; }
@@ -396,6 +474,8 @@ let camYaw = 0, camDesvio = 0, camAlt = 0, travado = true; const camPos = V3(0, 
 const lutadores = {};
 const ctrl = { mx: 0, my: 0, guarda: false, p: {} };
 const aperta = a => { ctrl.p[a] = true; if (RITMO.on) ctrl.hora = RITMO.tempo(); };
+// golpe comum: a lente fecha, a vista gira um pouco e leva um empurrão na direção da pancada
+const tranco = V3(); const pancada = (dir, f) => { RITMO.lado *= -1; RITMO.soco = Math.max(RITMO.soco, f ? .6 : .28); RITMO.giro += RITMO.lado * (f ? .05 : .018); socoFov = Math.max(socoFov, f ? 1 : .45); tranco.addScaledVector(dir, f ? .34 : .14).clampLength(0, .42); };
 const tremer = v => { tremor = Math.max(tremor, v); };
 const vibra = ms => { if (!PC && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
@@ -471,8 +551,8 @@ function passo(dtReal) {
     if (modo === 'ko') { const g = eu.vida > 0 ? eu : ele; if (tModo > 1.2 && g.est === 'livre' && g.chao) g.ir('vence'); if (tModo > 3.6) fimDeRound(); }
     if (modo === 'luta' && !cine) RITMO.andar(dt);
     const c = eu.combo; if (modo === 'luta' && !cine) Som.intensidade = RITMO.on || eu.est === 'especial' || c >= 7 ? 3 : c >= 3 || eu.mana > 70 ? 2 : 1; if (modo === 'ko') Som.intensidade = eu.vida > 0 ? 3 : 0;
-  }
-  FX.atualizar(dt); socoFov = Math.max(0, socoFov - dtReal * 5); clima(dtReal);
+  } else if (!cine && congela > -.05) { eu.posar(dtReal, tempo, true); ele.posar(dtReal, tempo, true); } // tempo parado: ninguém anda, mas os corpos terminam de chegar na pose do impacto
+  FX.atualizar(dt > 0 ? dt : dtReal * .4); socoFov = Math.max(0, socoFov - dtReal * 5); clima(dtReal);
   for (const f of ativos()) f.vidaLenta = f.vidaLenta > f.vida ? Math.max(f.vida, f.vidaLenta - dtReal * (f.indefeso() ? 40 : 420)) : f.vida;
   Som.atualizar(dtReal, modo === 'luta' && eu && eu.vida < VIDA * .22);
   camera(dtReal);
@@ -506,6 +586,7 @@ function camera(dt) {
   const t = tremor * tremor * .35; cam.position.set(camPos.x + (Math.random() - .5) * t, Math.max(.5, camPos.y + (Math.random() - .5) * t), camPos.z + (Math.random() - .5) * t); cam.lookAt(camOlha);
   const falta = RITMO.on && modo === 'luta' && !cine ? RITMO.proxima() : 9, calma = semMovimento ? .3 : 1; RITMO.aperto = falta < .5 ? (1 - falta / .5) ** 2 : RITMO.aperto * Math.exp(-14 * dt); RITMO.soco *= Math.exp(-7 * dt); RITMO.giro *= Math.exp(-8 * dt);
   if (RITMO.soco > .01) cam.position.addScaledVector(camOlha.clone().sub(cam.position), RITMO.soco * .2 * calma);
+  tranco.multiplyScalar(Math.exp(-13 * dt)); cam.position.addScaledVector(tranco, calma);
   if (Math.abs(RITMO.giro) > .001 || RITMO.on) cam.rotateZ((RITMO.giro + (RITMO.on ? RITMO.lado * .012 * RITMO.aperto : 0)) * calma);
   mirar(); const nf = suave(cam.fov, fov, 9, dt); const zoom = (socoFov * 7 + (RITMO.on ? Som.batida * 1.2 + RITMO.aperto * 4.5 : 0)) * calma;
   const desl = (modo === 'menu' || modo === 'fim') && !retrato; sobe = suave(sobe, retrato && modo !== 'menu' && !cine ? (RITMO.on ? .15 : .06) : 0, 5, dt);

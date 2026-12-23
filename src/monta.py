@@ -18,7 +18,7 @@ for n,v in V.items():
     for k,t in v.items(): h=h.replace('{{'+k+'}}',t)
     open(d+'/index.html','w',encoding='utf8').write(h)
     for f in ['jogo.css','audio.js','faixas.js','lutadores.js','modelos.js','arena.js','ritmo.js','jogo.js']: shutil.copy(f,d)
-    shutil.copytree('musicas',d+'/musicas'); shutil.copytree('cenario',d+'/cenario'); os.makedirs(d+'/modelos')
+    shutil.copytree('musicas',d+'/musicas'); shutil.copytree('sons',d+'/sons'); shutil.copytree('cenario',d+'/cenario'); os.makedirs(d+'/modelos')
     for f in os.listdir('modelos'):
         if f.endswith('.glb') and f not in ('espada.glb','rifle.glb') and (f.endswith('_m.glb') != (n=='celular')): continue
         shutil.copy('modelos/'+f,d+'/modelos')
