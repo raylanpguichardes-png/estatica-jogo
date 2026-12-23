@@ -131,7 +131,7 @@ class Lutador {
   mostrar(v) { this.ativo = v; this.raiz.visible = this.sombra.visible = v; }
   recomecar(x, z, yaw) {
     this.pos.set(x, 0, z); this.vel.set(0, 0, 0); this.yaw = yaw;
-    Object.assign(this, { vida: VIDA, vidaLenta: VIDA, mana: 20, armadura: 0, mult: 1, guarda: 100, est: 'livre', t: 0, chao: true, pulos: 0, inv: 0, esperaDash: 0, dashAr: 0, golpe: null, idx: 0, fila: false, acertou: false, stun: 0, combo: 0, comboT: 0, danoCombo: 0, juggle: 0, flash: 0, tGuarda: 0, dirDash: V3(), marcado: 0, fila_t: 0, visivel: true, pousou: 0, baque: 0, tAr: 0, dorF: 0, treme: 0, molas: null, reac: null, reacT: 9 });
+    Object.assign(this, { vida: VIDA, vidaLenta: VIDA, mana: 20, armadura: 0, mult: 1, guarda: 100, est: 'livre', t: 0, chao: true, pulos: 0, inv: 0, esperaDash: 0, dashAr: 0, golpe: null, idx: 0, fila: false, acertou: false, stun: 0, combo: 0, comboT: 0, danoCombo: 0, juggle: 0, flash: 0, tGuarda: 0, dirDash: V3(), marcado: 0, fila_t: 0, visivel: true, pousou: 0, baque: 0, tAr: 0, dorF: 0, treme: 0, molas: null, reac: null, reacT: 9, golpesAr: 0 });
   }
   frente() { return V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   ir(e) { this.est = e; this.t = 0; }
@@ -149,7 +149,7 @@ class Lutador {
 
     // Estática: some no meio do combo do rival e reaparece nas costas dele
     if (c.dash && this.indefeso() && this.mana >= 35 && !this.marcado && this.t > .04) {
-      this.mana -= 35; FX.glitch(this.pos); Som.sfx('estatica');
+      this.mana -= 35; FX.glitch(this.pos); Som.sfx('sumir');
       const f = o.frente(); this.pos.copy(o.pos).addScaledVector(f, -1.7); this.pos.y = Math.max(o.pos.y, arena.alturaDo(this.pos.x, this.pos.z, o.pos.y + .5)); arena.colidir(this.pos, this.raio);
       this.vel.set(0, 0, 0); this.encarar(o); this.inv = .45; this.juggle = 0; o.combo = o.comboT = o.danoCombo = 0; FX.glitch(this.pos); aviso(this, 'ESTÁTICA'); this.ir('livre');
     }
@@ -195,7 +195,7 @@ class Lutador {
     if (this.chao && !['especial', 'chao', 'fora', 'vence'].includes(this.est)) for (const j of arena.jatos) if (j.on && Math.hypot(j.x - this.pos.x, j.z - this.pos.z) < j.r) { this.vel.y = 17; this.chao = false; this.pulos = 1; this.pos.y += .1; Som.sfx('vapor'); FX.poeira(this.pos, 8); if (this.est !== 'voa' && this.est !== 'dor') this.ir('livre'); break; }
     if (this.pos.y <= h && this.vel.y <= 0) {
       const v = -this.vel.y; this.pos.y = h; this.vel.y = 0;
-      if (!this.chao) { this.chao = true; this.pulos = this.dashAr = 0; this.baque = lim((v - 4) / 13 * Math.sqrt(this.d.peso), 0, 1); this.pousou = .1 + .16 * this.baque; if (v > 5) FX.poeira(this.pos, 4 + Math.round(5 * this.baque));
+      if (!this.chao) { this.chao = true; this.pulos = this.dashAr = this.golpesAr = 0; this.baque = lim((v - 4) / 13 * Math.sqrt(this.d.peso), 0, 1); this.pousou = .1 + .16 * this.baque; if (v > 5) FX.poeira(this.pos, 4 + Math.round(5 * this.baque));
         if (this.est === 'livre') { this.vel.x *= 1 - .4 * this.baque; this.vel.z *= 1 - .4 * this.baque; this.sacode(5 * this.baque, 0); if (this.d.peso > 1.3) { Som.sfx('pisada'); tremer(.45 * this.baque); FX.anel(this.pos.clone().setY(h + .05), '#d8b8ac', 1.8, .3); } }
         if (this.est === 'voa') { this.ir('chao'); this.inv = 1; Som.sfx('queda'); if (v > 14) { tremer(.35); FX.anel(this.pos.clone().setY(h + .05), '#fff1d6', 2.4); } }
         if (this.est === 'golpe' && this.golpe.aereo) { if (this.golpe.queda) { tremer(.4); FX.anel(this.pos.clone().setY(h + .05), this.d.cor, 3); } if (this.acertou || this.t < this.golpe.hit) this.ir('livre'); } }
@@ -211,7 +211,7 @@ class Lutador {
   }
   iniciarSkill(n, o, mult = this.mult) {
     const s = this.d.skills[n]; if (this.mana < s.custo) { if (this === eu) { Som.sfx('vazio'); aviso(this, 'SEM MANA'); } return false; }
-    this.mana -= s.custo; this.sk = n; this.fez = 0; this.vezes = 0; this.forcaSk = mult; this.encarar(o); this.ir('skill'); if (this === eu) Som.skill(this.id, n); else Som.sfx(this.d.somGolpe); FX.anel(this.pos.clone().setY(this.pos.y + .06), this.d.cor, 2.2, .3); return true;
+    this.mana -= s.custo; this.sk = n; this.fez = 0; this.vezes = 0; this.forcaSk = mult; this.encarar(o); this.ir('skill'); Som.sfx('tecnica', s.tipo); FX.anel(this.pos.clone().setY(this.pos.y + .06), this.d.cor, 2.2, .3); return true;
   }
   usarSkill(dt, o) {
     const m = this.forcaSk, f = this.frente(), tipo = this.d.skills[this.sk].tipo, cor = this.d.cor, perto = r => this.distH(o) < r + o.raio - .5 && Math.abs(o.pos.y - this.pos.y) < 2.2;
@@ -223,10 +223,10 @@ class Lutador {
     this.vel.x = suave(this.vel.x, 0, 12, dt); this.vel.z = suave(this.vel.z, 0, 12, dt); if (['onda', 'tiro', 'faisca', 'gancho'].includes(tipo)) this.gravidade = 6;
     const quando = QUANDO[tipo];
     if (!this.fez && this.t > quando) { this.fez = 1; const p = this.pos.clone(); p.y += 1.1;
-      if (tipo === 'onda' || tipo === 'tiro' || tipo === 'rocha') { TIROS[tipo](this, m); if (tipo === 'onda') FX.arco(this, 0, this.d.corGolpe, 2.6); else { FX.impacto(p.addScaledVector(f, 1.2), cor, 1); tremer(.35); Som.sfx('pesado'); } }
-      else if (tipo === 'fenda') { TIROS.fenda(this, m); FX.rachadura(this.pos.clone().addScaledVector(f, .8)); tremer(.5); Som.sfx('pesado'); }
+      if (tipo === 'onda' || tipo === 'tiro' || tipo === 'rocha') { TIROS[tipo](this, m); if (tipo === 'onda') { FX.arco(this, 0, this.d.corGolpe, 2.6); Som.sfx('onda'); } else { FX.impacto(p.addScaledVector(f, 1.2), cor, 1); tremer(.35); Som.sfx(tipo); } }
+      else if (tipo === 'fenda') { TIROS.fenda(this, m); FX.rachadura(this.pos.clone().addScaledVector(f, .8)); tremer(.5); Som.sfx('terremoto'); }
       else if (tipo === 'caldeira') { this.armadura = 4; FX.explosao(p, '#e8f4f0', 2); for (let i = 0; i < 4; i++) FX.poeira(p, 6); FX.anel(this.pos.clone().setY(this.pos.y + .07), cor, 5, .4); tremer(.5); Som.sfx('vapor'); if (perto(4.6)) acertar(this, o, { dano: 78 * m, emp: 11, sobe: 8, gd: 70, skill: 1, forte: 1 }); }
-      else if (tipo === 'gancho') { const d = this.distH(o), ok = d < 15 && Math.abs(o.pos.y - this.pos.y) < 5, q = ok ? o.pos.clone().setY(o.pos.y + 1) : p.clone().addScaledVector(f, 13); FX.fio(p, q, '#d8dde0', .09, .3, .05); Som.sfx('bloqueio');
+      else if (tipo === 'gancho') { const d = this.distH(o), ok = d < 15 && Math.abs(o.pos.y - this.pos.y) < 5, q = ok ? o.pos.clone().setY(o.pos.y + 1) : p.clone().addScaledVector(f, 13); FX.fio(p, q, '#d8dde0', .09, .3, .05); Som.sfx('gancho');
         if (ok && acertar(this, o, { dano: 46 * m, emp: 0, gd: 30, skill: 1, longe: 1 }) === 'pegou') { const k = Math.max(0, d - 1.6) / .32; o.vel.set(-f.x * k, (this.pos.y - o.pos.y) / .32 + 4, -f.z * k); o.chao = false; o.ir('voa'); o.puxado = .32; } }
       else if (tipo === 'faisca') { FX.glitch(this.pos); const de = p.clone(); if (this.distH(o) < 16) { const t = o.frente(); this.pos.copy(o.pos).addScaledVector(t, -1.6); this.pos.y = Math.max(o.pos.y, arena.alturaDo(this.pos.x, this.pos.z, o.pos.y + .5)); arena.colidir(this.pos, this.raio); this.encarar(o); } FX.fio(de, this.pos.clone().setY(this.pos.y + 1.1), cor, .12, .3, .5); FX.glitch(this.pos); Som.sfx('estatica'); if (perto(2.8)) acertar(this, o, { dano: 64 * m, emp: 5, gd: 26, skill: 1, forte: 1, choque: 1 }); }
       else if (tipo === 'descarga') { for (let i = 0; i < 9; i++) { const a = i / 9 * 6.28; FX.fio(p, this.pos.clone().add(V3(Math.cos(a) * 5, .1 + Math.random() * 1.6, Math.sin(a) * 5)), cor, .11, .34, .6); } FX.anel(this.pos.clone().setY(this.pos.y + .07), cor, 5.4, .4); tremer(.45); Som.sfx('estatica'); Som.sfx('explosao'); if (perto(5)) acertar(this, o, { dano: 72 * m, emp: 4, gd: 45, skill: 1, forte: 1, choque: 1 }); quebra(4); } }
@@ -248,7 +248,7 @@ class Lutador {
     congela = Math.max(congela, Math.min((g ? .14 : .06) * F, RITMO.proxima() * .35)); vibra(g ? 55 : 20);
     if (g && r.perf && tempo - RITMO.ultClarao > .7) { RITMO.ultClarao = tempo; const e = $('#clarao'); e.classList.remove('ver'); void e.offsetWidth; e.classList.add('ver'); }
   }
-  pular() { this.vel.y = this.d.pulo; this.chao = false; this.tAr = 0; this.pulos++; Som.sfx('pulo'); if (this.pulos === 2) FX.anel(this.pos.clone(), '#fff1d6', 1.2, .25); else FX.poeira(this.pos, 3); }
+  pular() { this.vel.y = this.d.pulo; this.chao = false; this.tAr = this.golpesAr = 0; this.pulos++; Som.sfx('pulo'); if (this.pulos === 2) FX.anel(this.pos.clone(), '#fff1d6', 1.2, .25); else FX.poeira(this.pos, 3); }
   dash(mov, forca, o) {
     if (this.esperaDash > 0 || (!this.chao && this.dashAr >= 2)) return;
     if (!this.chao) this.dashAr++;
@@ -259,6 +259,7 @@ class Lutador {
   }
   iniciarGolpe(i, o) {
     const ar = !this.chao, lista = ar ? this.d.aereo : this.d.combo; if (i >= lista.length) return;
+    if (ar && this.golpesAr++ >= lista.length) return; // uma sequência por pulo: sem isso, cada golpe segura o corpo no ar e ele nunca cai
     this.golpe = { ...lista[i], aereo: ar }; this.idx = i; this.acertou = false; this.soltou = false; this.ir('golpe');
     const d = this.distH(o); if (d < 6) { this.encarar(o); this.avanco = lim((d - 1.3) / this.golpe.hit * .8, 0, ar ? 11 : 13); } else this.avanco = 4;
     if (ar) { this.vel.y = this.golpe.sobe < 0 ? 3.5 : 2; }

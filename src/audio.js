@@ -190,16 +190,7 @@ const Som = (() => {
     const p = posicao(), B = arq.F.batidas; let i = 0; while (i + 1 < B.length && B[i + 1] <= p) i++;
     const dur = Math.max(.3, Math.min(.6, (B[i + 1] || B[i] + .43) - B[i])), m = dur / 4, prox = m - ((p - B[i]) % m + m) % m; return { raiz: arq.F.baixo[i], tom: arq.F.tom, passo: m, prox };
   }
-  const penta = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];
   const naEscala = (h, m) => { while (![0, 3, 5, 7, 10].includes((((m - h.tom) % 12) + 12) % 12)) m++; return m; };
-  function skill(id, n) {
-    id = MUSICA[id];
-    if (!ctx || ctx.state !== 'running') return; const h = harmonia(), t = ctx.currentTime, d = busSfx, q = i => t + (i ? h.prox + (i - 1) * h.passo : 0), base = 48 + h.raiz;
-    if (id === 'caco' && n === 0) { [0, 7, 12, 19].forEach((x, i) => { sino(d, q(i), naEscala(h, base + 12 + x), .5 - i * .07); }); serra(d, t, base, .5, .16); chi(d, 'bandpass', 900, 1.2, t, .45, .6, 5000); }
-    else if (id === 'caco') { for (let i = 0; i < 8; i++) sino(d, q(i), naEscala(h, base + 12 + penta[i % 5] + (i > 4 ? 12 : 0)), .42); baixo(d, t, base - 12, .7, .7, 1.5); chi(d, 'bandpass', 400, 1.5, t, .8, .5, 3500); }
-    else if (n === 0) { baixo(d, t, base - 12, .9, 1, .5); [1, 2, 4].forEach(i => { tambor(d, q(i), 150 - i * 15, .7); metal(d, q(i), .3); }); serra(d, t, base, .35, .16); }
-    else { [0, 7, 12, 15].forEach(x => serra(d, q(1), naEscala(h, base + 12 + x), .5, .09)); baixo(d, t, base - 12, .8, .9); chi(d, 'bandpass', 5500, .8, t, .9, .7, 900); palma(d, q(3), .6); }
-  }
   // ---------- Modo Ritmo: o golpe é um instrumento da música ----------
   // f/q: onde mora o instrumento dentro da faixa. Ele some da música e só volta quando o jogador acerta.
   const INSTR = {
@@ -243,6 +234,7 @@ const Som = (() => {
   function errar() { if (!ritmo) return; const t = ctx.currentTime; ritmo.seq = 0; vida.frequency.cancelScheduledValues(t); vida.frequency.setTargetAtTime(330, t, .015); vida.frequency.setTargetAtTime(2600, t + .45, .2); osc(busSfx, 'sawtooth', 98, 62, t, .22, .16); }
 
   const SFX = {
+    tecnica: (t, d) => SFX.corte(t, d), tiro: (t, d) => SFX.pesado(t, d), rocha: (t, d) => SFX.pesado(t, d), terremoto: (t, d) => SFX.pesado(t, d), gancho: (t, d) => SFX.bloqueio(t, d), onda: (t, d) => SFX.corte(t, d), sumir: (t, d) => SFX.estatica(t, d),
     queda: (t, d) => chi(d, 'bandpass', 700, 1.2, t, 0.2, 0.6, 220),
     pisada: (t, d) => osc(d, 'sine', 90, 34, t, 0.3, .8),
     vazio: (t, d) => osc(d, 'square', 150, 90, t, .12, .2),
@@ -264,7 +256,7 @@ const Som = (() => {
     menu: (t, d) => osc(d, 'square', 520, 780, t, 0.08, 0.14),
   };
   // ---------- gravações (pasta sons/, origem em sons/CREDITOS.md) ----------
-  const SONS = 'corte1 corte2 corte3 vento1 vento2 vento3 baque1 baque2 baque3 baque4 grave1 grave2 rasga1 rasga2 osso1 osso2 metal1 metal2 queda1 queda2 pisada'.split(' '), amostra = {}, ultima = {};
+  const SONS = 'corte1 corte2 corte3 vento1 vento2 vento3 baque1 baque2 baque3 baque4 grave1 grave2 rasga1 rasga2 osso1 osso2 metal1 metal2 queda1 queda2 pisada fio1 fio2 fio3 fio4 brilho tinido saque vulto1 vulto2 fumaca raio1 raio2 raio3 aura carrega estouro trovao rajada energia tiro taiko1 taiko2 vidro caixa1 caixa2 pedra vapor fundo clique negado'.split(' '), amostra = {}, ultima = {};
   function carregarSons() { for (const n of SONS) fetch('sons/' + n + '.wav').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(b => { amostra[n] = b; }).catch(() => {}); } // sem o arquivo, toca o som sintetizado
   // toca uma da lista sem repetir a anterior, com tom e volume um pouco diferentes a cada vez
   function toca(lista, vol, taxa = 1, { corta, espera = 0, varia = .08 } = {}) {
@@ -274,14 +266,31 @@ const Som = (() => {
   }
   // a música sai da frente na hora da pancada e volta sozinha
   function abre(k, seg) { const g = volMusica.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(.55 * (1 - k), t, .01); g.setTargetAtTime(.55, t + seg, .12); }
-  const BAQUE = ['baque1', 'baque2', 'baque3', 'baque4'], REAL = {
-    corte() { toca(['corte1', 'corte2', 'corte3'], .5, 1.05); }, soco() { toca(['vento1', 'vento2', 'vento3'], .5, .95); },
-    acerto(tipo) { if (!ritmo) abre(.25, .06); toca(BAQUE, .7, 1.08); if (tipo === 'corte') toca(['rasga1', 'rasga2'], .5, 1.15); else toca(['grave2'], .4, 1.35); },
-    pesado(tipo) { if (!ritmo) abre(.5, .16); toca(BAQUE, .85, .85); toca(['grave1', 'grave2'], .95, .9); toca(['osso1', 'osso2'], .42, .95); if (tipo === 'corte') toca(['rasga1', 'rasga2'], .65, .9); },
-    bloqueio() { toca(['metal1', 'metal2'], .45, 1.1); toca(['baque4'], .4, .9); }, aparo() { toca(['metal2'], .7, 1.35); toca(['corte3'], .4, 1.3); },
+  const FIO = ['fio1', 'fio2', 'fio3', 'fio4', 'corte1', 'corte2'], BAQUE = ['baque1', 'baque2', 'baque3', 'baque4'], REAL = {
+    // direção de anime de luta: ataque seco e agudo por cima, grave curto por baixo, e brilho de lâmina nos golpes grandes
+    corte() { toca(FIO, .42, 1.08); toca(['vento1', 'vento3'], .3, 1.2); }, soco() { toca(['vulto2', 'vento1', 'vento3'], .5, .95); toca(['vulto1'], .25, 1.1); },
+    acerto(tipo) { if (!ritmo) abre(.25, .06); toca(BAQUE, .7, 1.12); toca(['grave2'], .42, 1.35); if (tipo === 'corte') toca(['rasga1', 'fio2'], .42, 1.15); else toca(['taiko1', 'taiko2'], .3, 1.5); },
+    pesado(tipo) { if (!ritmo) abre(.5, .18); toca(BAQUE, .8, .85); toca(['grave1', 'taiko1', 'taiko2'], .8, .8); toca(['energia'], .5, .95); if (tipo === 'corte') { toca(['fio3', 'rasga1', 'rasga2'], .5, .95); toca(['brilho'], .3, 1, { espera: .03 }); } else toca(['osso1', 'osso2'], .36, .95); },
+    bloqueio() { toca(['metal1', 'metal2'], .4, 1.1); toca(['baque4'], .4, .9); }, aparo() { toca(['tinido'], .6, 1.1); toca(['brilho'], .5, 1.15); toca(['taiko2'], .4, 1.2); },
+    quebraGuarda() { abre(.5, .2); toca(['vidro'], .6, .9); toca(['taiko1'], .7, .8); toca(['metal2'], .35, .8); },
+    dash() { toca(['vulto2', 'vulto1'], .5, 1); toca(['vento2'], .35, 1.25); }, pulo() { toca(['vento1', 'vulto2'], .32, .85); },
+    sumir() { toca(['vulto1'], .6, 1); toca(['fumaca'], .7, 1.05, { espera: .03 }); }, // some e deixa a fumaça, como uma substituição
+    estatica() { toca(['raio1', 'raio2', 'raio3'], .5, 1); toca(['raio1', 'raio2', 'raio3'], .35, 1.2, { espera: .08 }); },
+    carga() { abre(.55, .9); toca(['aura'], .7, 1, { varia: 0 }); toca(['taiko1'], .75, .7); toca(['taiko2'], .6, .8, { espera: .42, varia: 0 }); toca(['saque'], .3, 1, { espera: .1 }); },
+    explosao() { abre(.55, .35); toca(['estouro', 'trovao'], .85, 1); toca(['rajada'], .5, .9); toca(['grave1'], .6, .75); },
+    quebra() { toca(['caixa1', 'caixa2'], .6, 1); toca(['pedra'], .35, 1.1); }, vapor() { toca(['vapor'], .5, 1); toca(['fumaca'], .4, .8); },
+    onda() { toca(['fio3', 'fio4'], .55, .85); toca(['rajada'], .4, 1.25); }, tiro() { toca(['tiro'], .6, 1); toca(['grave1'], .6, 1.1); },
+    rocha() { toca(['pedra'], .6, .85); toca(['fundo'], .5, 1.2); }, terremoto() { abre(.4, .2); toca(['pedra'], .6, .7); toca(['grave1'], .85, .7); toca(['trovao'], .5, 1.1); }, gancho() { toca(['metal1'], .5, 1.25); toca(['vulto2'], .5, .8); },
+    // preparação de cada técnica
+    tecnica(tipo) {
+      if (tipo === 'onda') { toca(['saque'], .4, 1.2); toca(['carrega'], .3, 1.2); } else if (tipo === 'ciclone') { toca(['fundo'], .6, 1); toca(['saque'], .3, 1); }
+      else if (tipo === 'tiro' || tipo === 'gancho') toca(['carrega'], .5, tipo === 'tiro' ? 1 : .8); else if (tipo === 'faisca' || tipo === 'descarga') { toca(['raio2', 'raio3'], .45, 1.1); toca(['carrega'], .4, 1.3); }
+      else { toca(['fundo'], .5, .85); toca(['taiko1', 'taiko2'], .5, .85); }
+    },
+    menu() { toca(['clique'], .5, 1); }, vazio() { toca(['negado'], .3, 1); }, arranhao() { toca(['negado'], .35, .7); toca(['raio1'], .3, .8); },
     queda() { toca(['queda1', 'queda2'], .75, .95); }, pisada() { toca(['pisada'], .45, 1.1); toca(['grave2'], .5, .8); },
   };
-  const PRECISA = { corte: 'corte1', soco: 'vento1', acerto: 'baque1', pesado: 'grave1', bloqueio: 'metal1', aparo: 'metal2', queda: 'queda1', pisada: 'pisada' };
+  const PRECISA = { corte: 'fio1', soco: 'vento1', acerto: 'baque1', pesado: 'grave1', bloqueio: 'metal1', aparo: 'tinido', quebraGuarda: 'vidro', dash: 'vulto2', pulo: 'vento1', sumir: 'fumaca', estatica: 'raio1', carga: 'aura', explosao: 'estouro', quebra: 'caixa1', vapor: 'vapor', onda: 'fio3', tiro: 'tiro', rocha: 'pedra', terremoto: 'pedra', gancho: 'metal1', tecnica: 'carrega', menu: 'clique', vazio: 'negado', arranhao: 'negado', queda: 'queda1', pisada: 'pisada' };
   function sfx(n, tipo) { if (!ctx || ctx.state !== 'running') return; if (REAL[n] && amostra[PRECISA[n]]) REAL[n](tipo); else SFX[n](ctx.currentTime, busSfx); }
-  return Object.assign(S, { versao, entrar, pico, skill, modoRitmo, golpeRitmo, errar, posicao: ouvida, faixa: () => arq && arq.F, estado: () => arq && { k: arq.k, pos: posicao() }, iniciar, tocar, atualizar, abafar, silenciar: mudo, pausar, sfx });
+  return Object.assign(S, { versao, entrar, pico, modoRitmo, golpeRitmo, errar, posicao: ouvida, faixa: () => arq && arq.F, estado: () => arq && { k: arq.k, pos: posicao() }, iniciar, tocar, atualizar, abafar, silenciar: mudo, pausar, sfx });
 })();
