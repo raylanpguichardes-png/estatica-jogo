@@ -39,7 +39,7 @@ async function carregarClipes() {
   if (CL) return; const r = await fetch('modelos/clipes.json'), d = await r.json(), bin = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new Int16Array(u.buffer); };
   OSSOS = d.ossos; REL = new Set(d.rel); CL = {}; for (const k in d.clipes) { const c = d.clipes[k]; CL[k] = { n: c.n, ini: c.ini, dur: (c.n - 1) / 30, q: bin(c.q), y: bin(c.y) }; }
 }
-const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _qc = new THREE.Quaternion(), _eu = new THREE.Euler();
 
 /* ---------- lutador ---------- */
 async function criarModelo(id) {
@@ -65,6 +65,13 @@ async function criarModelo(id) {
       M.atual[b].slerp(_qa, k); ossos[b].quaternion.copy(M.atual[b]);
     }
     const y = (c.y[i] + (c.y[j] - c.y[i]) * u) / 8000; M.y += ((aj && aj.y !== undefined ? aj.y : y) - M.y) * k; B.Hips.position.set(0, hy * M.y, 0);
+  };
+  // soma as molas (veja balancar) por cima da pose, em eixos do corpo: x inclina pra frente, y torce, z tomba de lado
+  const torce = (nome, x, y, z) => { const o = B[nome]; if (!o) return; _qb.identity(); for (let p = o.parent; p && p !== raiz; p = p.parent) _qb.premultiply(p.quaternion); _qa.copy(_qb).invert().multiply(_qc.setFromEuler(_eu.set(x, y, z))).multiply(_qb); o.quaternion.premultiply(_qa); };
+  M.dobrar = (m, braco) => {
+    for (const n of ['Spine02', 'Spine01', 'Spine']) torce(n, m[2] / 3, m[3] / 3, m[4] / 3);
+    torce('neck', -m[2] * .5, -m[3] * .5, -m[4] * .5); // a cabeça segura o olhar
+    torce('LeftArm', m[5] * braco, m[6] * braco, m[7] * braco); torce('RightArm', m[5] * braco, m[6] * braco, m[7] * braco);
   };
   return M;
 }
