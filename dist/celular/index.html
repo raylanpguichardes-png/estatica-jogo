@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-modo="celular"><head><meta name="robots" content="noindex"><meta charset="utf-8">
+<title>Estática: protótipo de celular</title>
+<meta name="claude:search" content="Jogo de luta 3D em arena aberta para celular, com analógico virtual na esquerda e botões de ataque, pulo, dash, defesa e especial na direita. Seis lutadores cyberpunk de fone de ouvido e oito arenas clandestinas, com um modo em que os golpes seguem a batida da música. Luta de anime em estilo cel shading, contra o computador.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600&family=Dela+Gothic+One&display=swap">
+<link rel="stylesheet" href="jogo.css"></head>
+<body data-tela="menu"><div id="palco">
+<canvas id="tela"></canvas>
+<div id="carrega">Ligando os fones…</div>
+<div id="toque"><div id="giro"></div><div id="zona"></div>
+<div id="analogico" data-d="" style="pointer-events:none"><span class="c"></span><span class="b"></span><span class="e"></span><span class="d"></span><div id="pino"></div></div>
+<div id="botoes">
+<button data-a="especial" id="bEspecial"><svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H4zM17 14h3v6h-3z"/></svg>Especial</button>
+<button data-a="guarda"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/></svg>Defesa</button>
+<button data-a="dash"><svg viewBox="0 0 24 24"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg>Dash</button>
+<button data-a="pulo"><svg viewBox="0 0 24 24"><path d="M12 20V5M5 12l7-7 7 7"/></svg>Pulo</button>
+<button data-a="s1" data-sk><svg viewBox="0 0 24 24"><path d="M5 19C14 19 19 14 19 5c-3 6-8 11-14 14z"/></svg><em></em></button>
+<button data-a="s2" data-sk><svg viewBox="0 0 24 24"><path d="M12 12a2 2 0 1 1 2 2 5 5 0 1 1-6-5 8 8 0 1 1 11 10"/></svg><em></em></button>
+<button data-a="ataque"><svg viewBox="0 0 24 24"><path d="M20 4L9 15M20 4l-1 6M20 4l-6 1M6 12l6 6M8 16l-4 4"/></svg>Atacar</button>
+</div></div>
+
+<div id="hud">
+<div class="lado e"><div class="nome"><span id="nEu"></span><span class="pip" id="pEu"></span></div><div class="barra"><i id="lEu"></i><i id="vEu"></i></div><div class="baixo"><div class="eq" id="rEu"></div><div class="guarda"><i id="gEu"></i></div></div></div>
+<div class="lado d"><div class="nome"><span id="nEle"></span><span class="pip" id="pEle"></span></div><div class="barra"><i id="lEle"></i><i id="vEle"></i></div><div class="baixo"><div class="eq" id="rEle"></div><div class="guarda"><i id="gEle"></i></div></div></div>
+<button id="bPausa" aria-label="Pausar"></button>
+<div id="linhas"></div><div id="clarao"></div><div id="pulso"></div><div id="espera"></div><canvas id="pista"></canvas><div id="juiz"></div><div id="seq"></div>
+<div id="combo"><b id="nCombo"></b>golpes<small id="dCombo"></small></div><div id="aviso"></div><div id="cartaz"></div></div>
+<section class="painel" id="menu"><header><h1>Estática</h1><p>Lutas clandestinas ao som do seu fone.</p></header>
+<div class="caixa"><div id="elenco"></div><p class="quem"><b id="nomeF"></b><span id="tituloF"></span></p><p id="ficha"></p><p id="skF"></p><div class="toca"><span>No fone: <b id="faixa"></b></span><button id="versao">Trocar versão</button></div>
+<div id="arenas" class="rola"></div><div class="niveis"><button data-nivel="treino" aria-pressed="false">Treino</button><button data-nivel="facil" aria-pressed="false">Fácil</button><button data-nivel="normal" aria-pressed="true">Normal</button><button data-nivel="dificil" aria-pressed="false">Difícil</button></div>
+<div class="linha"><button class="sec" id="rival">Rival: ao acaso</button><button class="ir" id="lutar">Lutar</button></div><div class="linha"><button class="sec" id="girar">Jogar deitado</button><button class="sec bSom">Som ligado</button></div></div></section>
+<section class="painel" id="fim"><div class="caixa"><h2 id="fimTitulo"></h2><p id="fimTexto" style="margin:0"></p><button class="ir" id="denovo">Lutar de novo</button><button class="sec" id="trocar">Trocar lutador</button></div></section>
+<section class="painel" id="pausa"><div><h2>Pausa</h2><dl class="teclas"><dt>Atacar</dt><dd>toque em sequência para o combo</dd><dt>Dash</dt><dd>sem direção ou para a frente, persegue o rival</dd><dt>Dash apanhando</dt><dd>Estática: some e volta nas costas dele (gasta 35 de mana)</dd><dt>Skills</dt><dd>gastam mana: 25 e 40</dd><dt>Defesa</dt><dd>apertar bem na hora do golpe apara e atordoa</dd><dt>Especial</dt><dd>só com a mana cheia</dd><dt>Modo Ritmo</dt><dd>segure a mana cheia por 6 segundos. Aí o som do seu lutador some da música e quem toca é você: ataque quando o anel fechar no rival. Fora do tempo não tira vida</dd><dt>Câmera</dt><dd>arraste no meio da tela</dd></dl><div class="ajuste"><span>Atraso do fone no Modo Ritmo<br><small>Fone Bluetooth costuma precisar de mais. Se seus acertos saem cedo ou tarde, ajuste.</small></span><button class="sec" id="atMenos" aria-label="Diminuir atraso">−</button><b id="atraso"></b><button class="sec" id="atMais" aria-label="Aumentar atraso">+</button></div><button class="ir" id="voltar">Voltar à luta</button><div class="linha"><button class="sec bSom">Som ligado</button><button class="sec" id="sair">Sair para o menu</button></div></div></section>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+window.THREE = T; Object.assign(window, { GLTFLoader });
+for (const s of ['faixas', 'audio', 'modelos', 'lutadores', 'arena', 'ritmo', 'jogo']) await new Promise((ok, no) => { const e = document.createElement('script'); e.src = s + '.js'; e.onload = ok; e.onerror = no; document.body.append(e); });
+</script>
+</body></html>
