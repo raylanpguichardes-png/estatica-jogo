@@ -91,7 +91,7 @@ class Lutador {
   mostrar(v) { this.ativo = v; this.raiz.visible = this.sombra.visible = v; }
   recomecar(x, z, yaw) {
     this.pos.set(x, 0, z); this.vel.set(0, 0, 0); this.yaw = yaw;
-    Object.assign(this, { vida: VIDA, vidaLenta: VIDA, mana: 20, armadura: 0, mult: 1, guarda: 100, est: 'livre', t: 0, chao: true, pulos: 0, inv: 0, esperaDash: 0, dashAr: 0, golpe: null, idx: 0, fila: false, acertou: false, stun: 0, combo: 0, comboT: 0, danoCombo: 0, juggle: 0, flash: 0, tGuarda: 0, dirDash: V3(), marcado: 0, fila_t: 0, visivel: true, pousou: 0 });
+    Object.assign(this, { vida: VIDA, vidaLenta: VIDA, mana: 20, armadura: 0, mult: 1, guarda: 100, est: 'livre', t: 0, chao: true, pulos: 0, inv: 0, esperaDash: 0, dashAr: 0, golpe: null, idx: 0, fila: false, acertou: false, stun: 0, combo: 0, comboT: 0, danoCombo: 0, juggle: 0, flash: 0, tGuarda: 0, dirDash: V3(), marcado: 0, fila_t: 0, visivel: true, pousou: 0, baque: 0, tAr: 0, dorF: 0, treme: 0 });
   }
   frente() { return V3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   ir(e) { this.est = e; this.t = 0; }
@@ -100,7 +100,7 @@ class Lutador {
   indefeso() { return ['dor', 'voa', 'tonto'].includes(this.est); }
 
   atualizar(dt, c, o) {
-    this.t += dt; this.inv = Math.max(0, this.inv - dt); this.esperaDash -= dt; this.flash = Math.max(0, this.flash - dt * 7); this.fila_t -= dt; this.pousou -= dt;
+    this.t += dt; this.inv = Math.max(0, this.inv - dt); this.esperaDash -= dt; this.flash = Math.max(0, this.flash - dt * 7); this.fila_t -= dt; this.pousou -= dt; this.tAr = this.chao ? 0 : this.tAr + dt;
     if (this.comboT > 0 && (this.comboT -= dt) <= 0) this.combo = this.danoCombo = 0;
     this.mana = Math.min(100, this.mana + (RITMO.on && this === eu ? 0 : dt * 1.6)); this.armadura -= dt;
     if (this.est !== 'guarda') this.guarda = Math.min(100, this.guarda + dt * 16);
@@ -117,9 +117,9 @@ class Lutador {
     const mov = V3(c.mx, 0, c.mz), forca = Math.min(1, mov.length()); if (forca > .01) mov.normalize();
     switch (this.est) {
       case 'livre': {
-        const acel = this.chao ? 13 : 4.5;
+        const pesado = this.d.peso ** 1.3, acel = this.chao ? (this.pousou > 0 ? 8 : 13) / pesado : 4.5; // quem pesa mais demora pra arrancar, frear e virar
         this.vel.x = suave(this.vel.x, mov.x * forca * this.d.vel, acel, dt); this.vel.z = suave(this.vel.z, mov.z * forca * this.d.vel, acel, dt);
-        if (forca > .15) this.yaw += difAng(this.yaw, Math.atan2(mov.x, mov.z)) * Math.min(1, dt * 14); else if (this.chao) this.encarar(o, Math.min(1, dt * 8));
+        if (forca > .15) this.yaw += difAng(this.yaw, Math.atan2(mov.x, mov.z)) * Math.min(1, dt * 14 / pesado); else if (this.chao) this.encarar(o, Math.min(1, dt * 8));
         this.acoes(c, o, mov, forca);
         if (this.est === 'livre' && c.guarda && this.chao) { this.ir('guarda'); this.encarar(o); }
         break; }
@@ -155,7 +155,8 @@ class Lutador {
     if (this.chao && !['especial', 'chao', 'fora', 'vence'].includes(this.est)) for (const j of arena.jatos) if (j.on && Math.hypot(j.x - this.pos.x, j.z - this.pos.z) < j.r) { this.vel.y = 17; this.chao = false; this.pulos = 1; this.pos.y += .1; Som.sfx('vapor'); FX.poeira(this.pos, 8); if (this.est !== 'voa' && this.est !== 'dor') this.ir('livre'); break; }
     if (this.pos.y <= h && this.vel.y <= 0) {
       const v = -this.vel.y; this.pos.y = h; this.vel.y = 0;
-      if (!this.chao) { this.chao = true; this.pulos = this.dashAr = 0; this.pousou = .1; if (v > 5) FX.poeira(this.pos, 4);
+      if (!this.chao) { this.chao = true; this.pulos = this.dashAr = 0; this.baque = lim((v - 4) / 13 * Math.sqrt(this.d.peso), 0, 1); this.pousou = .1 + .16 * this.baque; if (v > 5) FX.poeira(this.pos, 4 + Math.round(5 * this.baque));
+        if (this.est === 'livre') { this.vel.x *= 1 - .4 * this.baque; this.vel.z *= 1 - .4 * this.baque; if (this.d.peso > 1.3) { tremer(.45 * this.baque); FX.anel(this.pos.clone().setY(h + .05), '#d8b8ac', 1.8, .3); } }
         if (this.est === 'voa') { this.ir('chao'); this.inv = 1; Som.sfx('soco'); if (v > 14) { tremer(.35); FX.anel(this.pos.clone().setY(h + .05), '#fff1d6', 2.4); } }
         if (this.est === 'golpe' && this.golpe.aereo) { if (this.golpe.queda) { tremer(.4); FX.anel(this.pos.clone().setY(h + .05), this.d.cor, 3); } if (this.acertou || this.t < this.golpe.hit) this.ir('livre'); } }
     } else if (this.pos.y > h + .06) this.chao = false;
@@ -207,7 +208,7 @@ class Lutador {
     congela = Math.max(congela, Math.min((g ? .14 : .06) * F, RITMO.proxima() * .35)); vibra(g ? 55 : 20);
     if (g && r.perf && tempo - RITMO.ultClarao > .7) { RITMO.ultClarao = tempo; const e = $('#clarao'); e.classList.remove('ver'); void e.offsetWidth; e.classList.add('ver'); }
   }
-  pular() { this.vel.y = this.d.pulo; this.chao = false; this.pulos++; Som.sfx('pulo'); if (this.pulos === 2) FX.anel(this.pos.clone(), '#fff1d6', 1.2, .25); else FX.poeira(this.pos, 3); }
+  pular() { this.vel.y = this.d.pulo; this.chao = false; this.tAr = 0; this.pulos++; Som.sfx('pulo'); if (this.pulos === 2) FX.anel(this.pos.clone(), '#fff1d6', 1.2, .25); else FX.poeira(this.pos, 3); }
   dash(mov, forca, o) {
     if (this.esperaDash > 0 || (!this.chao && this.dashAr >= 2)) return;
     if (!this.chao) this.dashAr++;
@@ -290,31 +291,36 @@ class Lutador {
       if (t > 1) this.ir('livre');
     }
   }
-  posar(dt, tempo) {
+  posar(dt, tempo, parado) {
     if (!this.ativo) return;
     const C = this.d.clipes, vh = Math.hypot(this.vel.x, this.vel.z), T = this.t; let n, t, taxa = 14, giro = 0, incl = 0, aj = null;
     const vai = (c, k) => { n = c[0]; t = c[1] + ((c[2] ?? c[1]) - c[1]) * lim(k, 0, 1); }, volta = (c, v = 1) => { const L = c[2] - c[1], x = (tempo * v) % (L * 2); n = c[0]; t = c[1] + (x > L ? 2 * L - x : x); };
-    const bate = (c, h, d) => { n = c[0]; t = T < h ? c[1] + (c[2] - c[1]) * (T / h) : c[2] + (c[3] - c[2]) * lim((T - h) / (d - h), 0, 1); taxa = 42; };
+    const bate = (c, h, d, forte) => { // acelera até o impacto, segura a pose e só então recolhe; a duração do golpe não muda
+      const seg = Math.min((d - h) * .4, forte ? .14 : .07); n = c[0];
+      if (T < h) { t = c[1] + (c[2] - c[1]) * (T / h) ** 1.5; taxa = 46; } else if (T < h + seg) { t = c[2]; taxa = 70; }
+      else { const k = lim((T - h - seg) / (d - h - seg), 0, 1); t = c[2] + (c[3] - c[2]) * k * k * (3 - 2 * k); taxa = 30; } };
     const ar = { y: 1 };
     switch (this.est) {
       case 'guarda': vai(C.guarda, 0); taxa = 26; break;
       case 'dash': { const c = C.dash; n = c[0]; t = c[1] + (T * 1.5) % (c[2] - c[1]); taxa = 30; incl = .35; break; }
-      case 'golpe': bate(this.golpe.clipe, this.golpe.hit, this.golpe.dur); if (this.golpe.aereo) aj = ar; if (T > this.golpe.dur * .86 && this.chao) { volta(C.parado); taxa = 12; } break;
+      case 'golpe': bate(this.golpe.clipe, this.golpe.hit, this.golpe.dur, this.golpe.forte); if (this.golpe.aereo) aj = ar; if (T > this.golpe.dur * .86 && this.chao) { volta(C.parado); taxa = 12; } break;
       case 'especial': if (T < .95) { vai(C.carga, T / .8); taxa = 12; } else if (this.fez >= 2 || T > 1.4) { vai(C.esp2, (T - .95 - (this.golpeEm || 0)) / .4); taxa = 34; } else { vai(C.esp, (T - .95) / .3); taxa = 34; if (this.d.tipoEsp === 'atropelo') { n = C.esp[0]; t = (T * 1.3) % .5; incl = .4; } } if (this.d.tipoEsp === 'danca' && this.fez === 2) { const l = this.d.combo[this.vezes % 3].clipe; n = l[0]; t = l[2] + (T - .95 - this.golpeEm) * 1.5; taxa = 60; } aj = this.chao ? null : ar; break;
       case 'skill': { const tipo = this.d.skills[this.sk].tipo; if (tipo === 'ciclone') { vai(C.s1, T / .85); taxa = 24; giro = T * 22; aj = ar; } else { bate(this.sk ? C.s1 : C.s0, QUANDO[tipo], QUANDO[tipo] + .34); if (!this.chao) aj = ar; } break; }
-      case 'dor': vai(C.dor, T / .4); taxa = 36; break;
+      case 'dor': { const k = lim(T / .4, 0, 1); vai(C.dor, 1 - (1 - k) ** 2); taxa = 44; incl = -this.dorF * (1 - lim(T / .28, 0, 1)); break; } // o tronco vai pra trás e volta
       case 'tonto': volta(C.tonto, .9); break;
       case 'voa': vai(C.voa, T / .6); taxa = 18; aj = { y: .8 }; break;
       case 'chao': case 'fora': if (this.chao) vai(C.chao, .6 + T); else { vai(C.voa, 1); aj = { y: .8 }; } taxa = 16; break;
       case 'vence': { const c = C.vence, L = c[2] - c[1]; vai(c, T > L * .9 ? .9 + Math.sin(tempo * 3) * .04 : T / L); taxa = 9; break; }
       default:
-        if (!this.chao) { vai(this.vel.y > 0 ? C.sobe : C.cai, T); aj = ar; }
-        else if (vh > .8) { this.fase += dt * lim(vh / this.d.vel, .35, 1.2) * this.d.passo; n = this.id + '_corre'; t = this.fase % .66; taxa = 22; incl = .2 * lim(vh / this.d.vel, 0, 1); }
+        if (!this.chao) { if (this.vel.y > 0) vai(C.sobe, this.tAr / .4); else vai(C.cai, -this.vel.y / 13); aj = ar; }
+        else if (this.pousou > .06 && this.baque > .25) { vai(C.pouso, 0); taxa = 34; }
+        else if (vh > .8) { this.fase += (parado ? 0 : dt) * lim(vh / this.d.vel, .35, 1.2) * this.d.passo; n = this.id + '_corre'; t = this.fase % .66; taxa = 22; incl = .2 * lim(vh / this.d.vel, 0, 1); }
         else { volta(C.parado, .7); taxa = 10; aj = { Head: _nod.setFromAxisAngle(_ex, Som.batida * .16) }; }
     }
-    this.incl = suave(this.incl, incl, 12, dt); this.M.posar(n, t, taxa, dt, aj);
-    this.raiz.position.copy(this.pos); this.raiz.rotation.set(this.incl, this.yaw + giro, 0); if (this.pousou > 0 && this.est === 'livre') this.raiz.scale.y = suave(this.raiz.scale.y, .93, 30, dt); else this.raiz.scale.y = suave(this.raiz.scale.y, 1, 14, dt);
+    this.incl = suave(this.incl, incl, this.est === 'dor' ? 40 : 12, dt); this.M.posar(n, t, taxa, dt, aj);
+    this.raiz.position.copy(this.pos); this.raiz.rotation.set(this.incl, this.yaw + giro, 0); if (this.pousou > 0 && this.est === 'livre') this.raiz.scale.y = suave(this.raiz.scale.y, 1 - .04 - .06 * this.baque, 30, dt); else this.raiz.scale.y = suave(this.raiz.scale.y, 1, 14, dt);
     if (this.marcado > 0) this.raiz.position.x += (Math.random() - .5) * .12;
+    if (congela > 0 && this.treme > 0) { const q = this.treme * Math.sin(tempo * 95) * Math.min(1, congela / .06); this.raiz.position.x += Math.cos(this.yaw) * q; this.raiz.position.z -= Math.sin(this.yaw) * q; } // a vítima treme enquanto o tempo para
     const u = this.M.mat.userData.u, carga = this.est === 'especial' && T < .95; u.flash.value = Math.max(this.flash * .85, carga ? .035 + Math.sin(tempo * 40) * .02 : 0, this.armadura > 0 ? .07 + .05 * Math.sin(tempo * 14) : 0, RITMO.on && this === eu ? Som.batida * .16 : 0); u.corFlash.value.set(this.flash > .05 ? '#fff1dc' : this.d.cor);
     u.forca.value = (this.d.forcaBrilho || 1.6) * (carga ? 2.4 : 1); if (this.M.matArma) this.M.matArma.userData.u.forca.value = 2 + (['golpe', 'skill', 'especial'].includes(this.est) ? 1.6 : 0);
     this.raiz.visible = !(this.inv > 0 && this.est === 'livre' && modo === 'luta' && Math.floor(tempo * 24) % 2);
@@ -327,7 +333,7 @@ const _nod = new THREE.Quaternion(), _ex = V3(1, 0, 0);
 function acertar(a, d, g) {
   if (!g.certo && (d.inv > 0 || ['chao', 'fora', 'vence'].includes(d.est) || d.est === 'especial')) return false;
   if (d.marcado > 0 && !g.especial) return false;
-  const p = d.pos.clone().lerp(a.pos, .3); p.y = d.pos.y + 1.15; const dir = d.pos.clone().sub(a.pos); dir.y = 0; if (dir.lengthSq() < .01) dir.copy(a.frente()); dir.normalize();
+  a.treme = d.treme = 0; const p = d.pos.clone().lerp(a.pos, .3); p.y = d.pos.y + 1.15; const dir = d.pos.clone().sub(a.pos); dir.y = 0; if (dir.lengthSq() < .01) dir.copy(a.frente()); dir.normalize();
   const olha = d.frente().dot(dir) < .3;
   if (d.est === 'guarda' && olha && !g.certo) {
     if (d.t < .16 && !g.especial) { // aparo no tempo certo
@@ -341,7 +347,9 @@ function acertar(a, d, g) {
   if (!g.especial) a.mana = Math.min(100, a.mana + (g.skill || (a === eu && RITMO.on) ? 0 : g.dano * .14)); d.mana = Math.min(100, d.mana + (d === eu && RITMO.on ? 0 : dano * .07));
   if (g.choque) { const c = d.pos.clone(); for (let i = 0; i < 4; i++) FX.fio(c.clone().setY(c.y + .2), c.clone().add(V3((Math.random() - .5) * 2, 2, (Math.random() - .5) * 2)), '#5ff0ff', .07, .3, .4); }
   d.flash = 1; d.encarar(a); d.juggle++;
-  const f = !!g.forte; FX.impacto(p, a.d.cor, f ? 1.7 : 1); Som.sfx(f ? 'pesado' : 'acerto'); congela = Math.max(congela, f ? .11 : .055); tremer(f ? .5 : .18); vibra(f ? 40 : 15);
+  const f = !!g.forte; FX.impacto(p, a.d.cor, f ? 1.7 : 1); Som.sfx(f ? 'pesado' : 'acerto'); vibra(f ? 40 : 15); d.treme = f ? .09 : .045; d.dorF = f ? .42 : .2;
+  if (g.ritmo) { congela = Math.max(congela, f ? .11 : .055); tremer(f ? .5 : .18); } // no Modo Ritmo quem cuida da câmera é impactoRitmo
+  else { congela = Math.max(congela, f ? .15 : .07); tremer(f ? .72 : .36); pancada(dir, f); }
   const dr = d.d.peso;
   if (g.sobe || !d.chao || d.juggle > 9 || d.vida <= 0) {
     const fim = d.juggle > 8; d.vel.copy(dir).multiplyScalar((fim ? 12 : g.emp) / dr); d.vel.y = fim ? 5 : (g.sobe || 4) / (g.sobe > 0 ? Math.sqrt(dr) : 1); if (d.vel.y > 0) { d.chao = false; d.pos.y += .08; }
@@ -396,6 +404,8 @@ let camYaw = 0, camDesvio = 0, camAlt = 0, travado = true; const camPos = V3(0, 
 const lutadores = {};
 const ctrl = { mx: 0, my: 0, guarda: false, p: {} };
 const aperta = a => { ctrl.p[a] = true; if (RITMO.on) ctrl.hora = RITMO.tempo(); };
+// golpe comum: a lente fecha, a vista gira um pouco e leva um empurrão na direção da pancada
+const tranco = V3(); const pancada = (dir, f) => { RITMO.lado *= -1; RITMO.soco = Math.max(RITMO.soco, f ? .5 : .2); RITMO.giro += RITMO.lado * (f ? .05 : .018); socoFov = Math.max(socoFov, f ? .8 : .3); tranco.addScaledVector(dir, f ? .34 : .13).clampLength(0, .45); };
 const tremer = v => { tremor = Math.max(tremor, v); };
 const vibra = ms => { if (!PC && navigator.vibrate) try { navigator.vibrate(ms); } catch (e) {} };
 
@@ -471,7 +481,7 @@ function passo(dtReal) {
     if (modo === 'ko') { const g = eu.vida > 0 ? eu : ele; if (tModo > 1.2 && g.est === 'livre' && g.chao) g.ir('vence'); if (tModo > 3.6) fimDeRound(); }
     if (modo === 'luta' && !cine) RITMO.andar(dt);
     const c = eu.combo; if (modo === 'luta' && !cine) Som.intensidade = RITMO.on || eu.est === 'especial' || c >= 7 ? 3 : c >= 3 || eu.mana > 70 ? 2 : 1; if (modo === 'ko') Som.intensidade = eu.vida > 0 ? 3 : 0;
-  }
+  } else if (!cine && congela > -.05) { eu.posar(dtReal, tempo, true); ele.posar(dtReal, tempo, true); } // tempo parado: ninguém anda, mas os corpos terminam de chegar na pose do impacto
   FX.atualizar(dt); socoFov = Math.max(0, socoFov - dtReal * 5); clima(dtReal);
   for (const f of ativos()) f.vidaLenta = f.vidaLenta > f.vida ? Math.max(f.vida, f.vidaLenta - dtReal * (f.indefeso() ? 40 : 420)) : f.vida;
   Som.atualizar(dtReal, modo === 'luta' && eu && eu.vida < VIDA * .22);
@@ -506,6 +516,7 @@ function camera(dt) {
   const t = tremor * tremor * .35; cam.position.set(camPos.x + (Math.random() - .5) * t, Math.max(.5, camPos.y + (Math.random() - .5) * t), camPos.z + (Math.random() - .5) * t); cam.lookAt(camOlha);
   const falta = RITMO.on && modo === 'luta' && !cine ? RITMO.proxima() : 9, calma = semMovimento ? .3 : 1; RITMO.aperto = falta < .5 ? (1 - falta / .5) ** 2 : RITMO.aperto * Math.exp(-14 * dt); RITMO.soco *= Math.exp(-7 * dt); RITMO.giro *= Math.exp(-8 * dt);
   if (RITMO.soco > .01) cam.position.addScaledVector(camOlha.clone().sub(cam.position), RITMO.soco * .2 * calma);
+  tranco.multiplyScalar(Math.exp(-13 * dt)); cam.position.addScaledVector(tranco, calma);
   if (Math.abs(RITMO.giro) > .001 || RITMO.on) cam.rotateZ((RITMO.giro + (RITMO.on ? RITMO.lado * .012 * RITMO.aperto : 0)) * calma);
   mirar(); const nf = suave(cam.fov, fov, 9, dt); const zoom = (socoFov * 7 + (RITMO.on ? Som.batida * 1.2 + RITMO.aperto * 4.5 : 0)) * calma;
   const desl = (modo === 'menu' || modo === 'fim') && !retrato; sobe = suave(sobe, retrato && modo !== 'menu' && !cine ? (RITMO.on ? .15 : .06) : 0, 5, dt);

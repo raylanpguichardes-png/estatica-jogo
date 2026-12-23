@@ -2,7 +2,7 @@
 // Golpe: dur = duração, hit = instante do acerto, alc = alcance, dano, emp = empurrão, sobe = lança ao ar, gd = dano na defesa
 // clipe: [animação, começo, instante do impacto, fim] em segundos da animação original
 'use strict';
-const BASE_CLIPES = { parado: ['caco_idle', 0, 1.7], guarda: ['caco_aparo', .42], dor: ['caco_dor', .2, .75], tonto: ['caco_dor', .5, 1.4], voa: ['caco_voa', .12, .5], chao: ['caco_cai', 1.6, 2.5], sobe: ['caco_pulo', .5, .8], cai: ['caco_pulo', .85, 1.12], vence: ['caco_vence', 0, 1.5], dash: ['calcario_investida', 0, .5], carga: ['enguia_carga', .7, 1.3] };
+const BASE_CLIPES = { parado: ['caco_idle', 0, 1.7], guarda: ['caco_aparo', .42], dor: ['caco_dor', .2, .75], tonto: ['caco_dor', .5, 1.4], voa: ['caco_voa', .12, .5], chao: ['caco_cai', 1.6, 2.5], sobe: ['caco_pulo', .5, .8], cai: ['caco_pulo', .85, 1.12], pouso: ['caco_pulo', 1.32], vence: ['caco_vence', 0, 1.5], dash: ['calcario_investida', 0, .5], carga: ['enguia_carga', .7, 1.3] };
 const LUTADORES = {
   caco: {
     nome: 'Caco', titulo: 'Espadachim de sucata', cor: '#ff5a36', faixa: 'Scrap Circuit', frase: 'Rápido, vive de dash e combo.', alt: 1.75,
