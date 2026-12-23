@@ -68,9 +68,9 @@ async function criarModelo(id) {
   };
   // soma as molas (veja balancar) por cima da pose, em eixos do corpo: x inclina pra frente, y torce, z tomba de lado
   const torce = (nome, x, y, z) => { const o = B[nome]; if (!o) return; _qb.identity(); for (let p = o.parent; p && p !== raiz; p = p.parent) _qb.premultiply(p.quaternion); _qa.copy(_qb).invert().multiply(_qc.setFromEuler(_eu.set(x, y, z))).multiply(_qb); o.quaternion.premultiply(_qa); };
-  M.dobrar = (m, braco) => {
-    for (const n of ['Spine02', 'Spine01', 'Spine']) torce(n, m[2] / 3, m[3] / 3, m[4] / 3);
-    torce('neck', -m[2] * .5, -m[3] * .5, -m[4] * .5); // a cabeça segura o olhar
+  M.dobrar = (m, braco, r, k) => { // r: reação à pancada, com força k
+    for (const n of ['Spine02', 'Spine01', 'Spine']) torce(n, (m[2] + (r ? r[0] * k : 0)) / 3, (m[3] + (r ? r[1] * k : 0)) / 3, (m[4] + (r ? r[2] * k : 0)) / 3);
+    torce('neck', -m[2] * .5, -m[3] * .5, -m[4] * .5); if (r) torce('Head', r[3] * k, r[4] * k, 0); // a cabeça segura o olhar
     torce('LeftArm', m[5] * braco, m[6] * braco, m[7] * braco); torce('RightArm', m[5] * braco, m[6] * braco, m[7] * braco);
   };
   return M;

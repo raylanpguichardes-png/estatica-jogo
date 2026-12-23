@@ -34,7 +34,7 @@ const Som = (() => {
     chiado = ctx.createGain(); chiado.gain.value = 0;
     src.connect(bp); bp.connect(chiado); chiado.connect(volMusica); src.start();
     ctx.resume(); S.ligado = true;
-    criarArq(); timer = setInterval(agendar, 30);
+    carregarSons(); criarArq(); timer = setInterval(agendar, 30);
   }
 
   // ---------- instrumentos ----------
@@ -243,6 +243,8 @@ const Som = (() => {
   function errar() { if (!ritmo) return; const t = ctx.currentTime; ritmo.seq = 0; vida.frequency.cancelScheduledValues(t); vida.frequency.setTargetAtTime(330, t, .015); vida.frequency.setTargetAtTime(2600, t + .45, .2); osc(busSfx, 'sawtooth', 98, 62, t, .22, .16); }
 
   const SFX = {
+    queda: (t, d) => chi(d, 'bandpass', 700, 1.2, t, 0.2, 0.6, 220),
+    pisada: (t, d) => osc(d, 'sine', 90, 34, t, 0.3, .8),
     vazio: (t, d) => osc(d, 'square', 150, 90, t, .12, .2),
     arranhao: (t, d) => { chi(d, 'bandpass', 700, 5, t, .09, .9, 3200); chi(d, 'bandpass', 2600, 5, t + .08, .1, .7, 500); },
     vapor: (t, d) => chi(d, 'highpass', 1800, .6, t, .7, .55, 600),
@@ -261,6 +263,25 @@ const Som = (() => {
     quebraGuarda: (t, d) => { osc(d, 'sawtooth', 900, 90, t, 0.5, 0.35); metal(d, t, 0.5); },
     menu: (t, d) => osc(d, 'square', 520, 780, t, 0.08, 0.14),
   };
-  function sfx(n) { if (ctx && ctx.state === 'running') SFX[n](ctx.currentTime, busSfx); }
+  // ---------- gravações (pasta sons/, origem em sons/CREDITOS.md) ----------
+  const SONS = 'corte1 corte2 corte3 vento1 vento2 vento3 baque1 baque2 baque3 baque4 grave1 grave2 rasga1 rasga2 osso1 osso2 metal1 metal2 queda1 queda2 pisada'.split(' '), amostra = {}, ultima = {};
+  function carregarSons() { for (const n of SONS) fetch('sons/' + n + '.wav').then(r => { if (!r.ok) throw r.status; return r.arrayBuffer(); }).then(b => ctx.decodeAudioData(b)).then(b => { amostra[n] = b; }).catch(() => {}); } // sem o arquivo, toca o som sintetizado
+  // toca uma da lista sem repetir a anterior, com tom e volume um pouco diferentes a cada vez
+  function toca(lista, vol, taxa = 1, { corta, espera = 0, varia = .08 } = {}) {
+    let L = lista.filter(n => amostra[n]); if (!L.length) return; const ch = lista.join(); if (L.length > 1) L = L.filter(n => n !== ultima[ch]); const n = ultima[ch] = L[Math.floor(Math.random() * L.length)];
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = amostra[n]; s.playbackRate.value = taxa * (1 + (Math.random() * 2 - 1) * varia); g.gain.value = vol * (.9 + Math.random() * .2);
+    if (corta) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = corta; s.connect(f); f.connect(g); } else s.connect(g); g.connect(busSfx); s.start(ctx.currentTime + espera);
+  }
+  // a música sai da frente na hora da pancada e volta sozinha
+  function abre(k, seg) { const g = volMusica.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(.55 * (1 - k), t, .01); g.setTargetAtTime(.55, t + seg, .12); }
+  const BAQUE = ['baque1', 'baque2', 'baque3', 'baque4'], REAL = {
+    corte() { toca(['corte1', 'corte2', 'corte3'], .5, 1.05); }, soco() { toca(['vento1', 'vento2', 'vento3'], .5, .95); },
+    acerto(tipo) { if (!ritmo) abre(.25, .06); toca(BAQUE, .7, 1.08); if (tipo === 'corte') toca(['rasga1', 'rasga2'], .5, 1.15); else toca(['grave2'], .4, 1.35); },
+    pesado(tipo) { if (!ritmo) abre(.5, .16); toca(BAQUE, .85, .85); toca(['grave1', 'grave2'], .95, .9); toca(['osso1', 'osso2'], .42, .95); if (tipo === 'corte') toca(['rasga1', 'rasga2'], .65, .9); },
+    bloqueio() { toca(['metal1', 'metal2'], .45, 1.1); toca(['baque4'], .4, .9); }, aparo() { toca(['metal2'], .7, 1.35); toca(['corte3'], .4, 1.3); },
+    queda() { toca(['queda1', 'queda2'], .75, .95); }, pisada() { toca(['pisada'], .45, 1.1); toca(['grave2'], .5, .8); },
+  };
+  const PRECISA = { corte: 'corte1', soco: 'vento1', acerto: 'baque1', pesado: 'grave1', bloqueio: 'metal1', aparo: 'metal2', queda: 'queda1', pisada: 'pisada' };
+  function sfx(n, tipo) { if (!ctx || ctx.state !== 'running') return; if (REAL[n] && amostra[PRECISA[n]]) REAL[n](tipo); else SFX[n](ctx.currentTime, busSfx); }
   return Object.assign(S, { versao, entrar, pico, skill, modoRitmo, golpeRitmo, errar, posicao: ouvida, faixa: () => arq && arq.F, estado: () => arq && { k: arq.k, pos: posicao() }, iniciar, tocar, atualizar, abafar, silenciar: mudo, pausar, sfx });
 })();
